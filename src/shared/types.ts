@@ -1,0 +1,98 @@
+/** starting: shell up, Claude not reported yet. waiting: Claude finished or asked something and needs you. */
+export type Status = 'starting' | 'idle' | 'working' | 'waiting' | 'ended' | 'exited';
+
+export type TermMeta = {
+  id: string;
+  projectPath: string;
+  sessionId?: string;
+  startedAt: number;
+  status: Status;
+  title?: string;
+  name?: string;
+  error?: boolean;
+  /** Waiting on a permission prompt or question rather than a finished turn. */
+  asking?: boolean;
+  /** When the current or last turn started, and its output tokens so far. */
+  turnStartedAt?: number;
+  turnTokens?: number;
+  queued?: Queued;
+  /** Claude decides instead of asking, writing "Decision:" lines for you to review. */
+  unattended?: boolean;
+  /** Decisions to show you: set when unattended is turned off or the session finishes. */
+  report?: string[];
+  role?: 'overseer';
+  /** Why a shell command is held back by build or perf coordination. */
+  gate?: string;
+};
+
+/** Values of Claude's --permission-mode. bypassPermissions is --dangerously-skip-permissions. */
+export type PermissionMode = 'manual' | 'acceptEdits' | 'auto' | 'bypassPermissions' | 'plan';
+
+export type SoundEvent = 'question' | 'finished' | 'stopped';
+
+export type Prefs = {
+  /** Unset until the first-run prompt is answered. */
+  permissionMode?: PermissionMode;
+  showElapsed: boolean;
+  /** Repeat the sound for a waiting session until you look at it. */
+  reminder: { enabled: boolean; intervalSec: number };
+  flashScreen: boolean;
+  /** Stops Claude's "How is Claude doing?" survey from appearing. */
+  hideFeedbackSurvey: boolean;
+  /** Selecting text in a terminal copies it. */
+  copyOnSelect: boolean;
+  /** Unreal build and perf coordination between sessions. */
+  coordination: {
+    enabled: boolean;
+    insights: boolean;
+    gameRuns: boolean;
+    editorBlocksBuilds: boolean;
+    agentLocks: boolean;
+  };
+  showTokens: boolean;
+  volume: number;
+  outputDevice: string;
+  sounds: Record<SoundEvent, { enabled: boolean; sound: string }>;
+};
+
+/** A prompt held until another session finishes a turn. ready: that turn ended, sent once this session is free. */
+export type Queued = { afterId: string; prompt: string; ready: boolean; blocked?: string };
+
+export type MenuAction = 'copy' | 'paste' | 'selectAll' | 'clear' | 'copyId' | 'rename' | 'queue' | 'unattended' | 'close';
+
+export type ClipboardContent = { text: string; image: boolean; files: string[] };
+
+export type OpenOptions = { projectPath: string; sessionId?: string };
+
+export type ClodApi = {
+  listTerminals: () => Promise<TermMeta[]>;
+  openTerminal: (opts: OpenOptions) => Promise<TermMeta>;
+  pickProject: () => Promise<TermMeta | null>;
+  takeLaunch: () => Promise<TermMeta[]>;
+  input: (id: string, data: string) => void;
+  resize: (id: string, cols: number, rows: number) => void;
+  ack: (id: string, bytes: number) => void;
+  close: (id: string) => void;
+  rename: (id: string, name: string) => void;
+  reorder: (ids: string[]) => void;
+  queuePrompt: (id: string, afterId: string, prompt: string) => Promise<string | null>;
+  unqueue: (id: string) => void;
+  setUnattended: (id: string, on: boolean) => void;
+  openOverseer: (projectPath: string) => Promise<TermMeta>;
+  dismissReport: (id: string) => void;
+  markSeen: (id: string) => void;
+  /** Project folders in sidebar order; they stay until closed, with or without sessions. */
+  getProjects: () => Promise<string[]>;
+  setProjects: (paths: string[]) => void;
+  getPrefs: () => Promise<Prefs>;
+  version: () => Promise<string>;
+  setPrefs: (prefs: Prefs) => Promise<void>;
+  readClipboard: () => Promise<ClipboardContent>;
+  /** Shows the terminal's right-click menu; the chosen action comes back through onMenuAction. */
+  terminalMenu: (id: string, hasSelection: boolean) => void;
+  onMenuAction: (cb: (p: { id: string; action: MenuAction }) => void) => () => void;
+  writeClipboard: (text: string) => void;
+  onData: (cb: (p: { id: string; data: string }) => void) => () => void;
+  onUpdate: (cb: (term: TermMeta) => void) => () => void;
+  onOpened: (cb: (term: TermMeta) => void) => () => void;
+};

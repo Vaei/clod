@@ -1,0 +1,301 @@
+import { useRef, useState } from 'react';
+import { TurnDetail } from './Elapsed';
+import { StatusGlyph } from './StatusGlyph';
+import { baseName, label, needsYou, statusText, type Prefs, type TermMeta } from './types';
+
+type Drag = { kind: 'term'; id: string; project: string } | { kind: 'group'; project: string };
+type Drop = { key: string; after: boolean } | null;
+
+type Props = {
+  terms: TermMeta[];
+  activeId: string | null;
+  renamingId: string | null;
+  collapsed: Record<string, boolean>;
+  onToggle: (path: string) => void;
+  onNew: (projectPath: string) => void;
+  onClose: (id: string) => void;
+  onSelect: (id: string) => void;
+  onRename: (id: string | null, name?: string) => void;
+  onMoveTerm: (id: string, targetId: string, after: boolean) => void;
+  onMoveGroup: (project: string, targetProject: string, after: boolean) => void;
+  onAdd: () => void;
+  onPrefs: () => void;
+  onOverseer: (projectPath: string) => void;
+  onCloseProject: (projectPath: string) => void;
+  projects: string[];
+  prefs: Prefs | null;
+};
+
+const rowState = (t: TermMeta) =>
+  t.queued && t.status !== 'working'
+    ? t.queued.blocked
+      ? 'blocked'
+      : 'queued'
+    : t.status === 'waiting' && !needsYou(t)
+      ? 'done'
+      : t.status;
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export function Sidebar(props: Props): JSX.Element {
+  const { terms, activeId, renamingId, collapsed } = props;
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [drop, setDrop] = useState<Drop>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copiedTimer = useRef<number>(0);
+
+  const copySessionId = (t: TermMeta) => {
+    if (!t.sessionId) return;
+    window.clod.writeClipboard(t.sessionId);
+    setCopiedId(t.id);
+    window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopiedId(null), 1400);
+  };
+
+  const groups = [...props.projects];
+  for (const t of terms) if (!groups.some((g) => same(g, t.projectPath))) groups.push(t.projectPath);
+
+  const overHalf = (e: React.DragEvent) => {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return e.clientY > box.top + box.height / 2;
+  };
+
+  const endDrag = () => {
+    setDrag(null);
+    setDrop(null);
+  };
+
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <span className="brand-mark">clod</span>
+      </div>
+
+      <div className="sidebar-scroll" onDragEnd={endDrag}>
+        {groups.map((project) => {
+          const open = !collapsed[project];
+          const local = terms.filter((t) => same(t.projectPath, project));
+          const groupKey = `g:${project}`;
+          const waiting = local.filter(needsYou).length;
+
+          return (
+            <section className="group" key={project}>
+              <header
+                className={`group-head${drop?.key === groupKey ? (drop.after ? ' drop-after' : ' drop-before') : ''}`}
+                onClick={() => props.onToggle(project)}
+                title={project}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  setDrag({ kind: 'group', project });
+                }}
+                onDragOver={(e) => {
+                  if (drag?.kind !== 'group' || same(drag.project, project)) return;
+                  e.preventDefault();
+                  setDrop({ key: groupKey, after: overHalf(e) });
+                }}
+                onDrop={(e) => {
+                  if (drag?.kind === 'group' && drop) props.onMoveGroup(drag.project, project, drop.after);
+                  e.preventDefault();
+                  endDrag();
+                }}
+              >
+                <svg className={`chevron${open ? ' open' : ''}`} viewBox="0 0 12 12" width="10" height="10">
+                  <path d="M4 2.5L8 6l-4 3.5" stroke="currentColor" strokeWidth="1.4" fill="none" />
+                </svg>
+                <span className="group-name">{baseName(project)}</span>
+                {!open && waiting > 0 && <span className="status status-waiting" title={`${waiting} need you`} />}
+                <span className="group-count">{local.length}</span>
+                <button
+                  className="group-add"
+                  title="Overseer for this project: tracks and directs its other sessions"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onOverseer(project);
+                  }}
+                >
+                  <svg viewBox="0 0 14 14" width="12" height="12">
+                    <path d="M1.5 7s2-4 5.5-4 5.5 4 5.5 4-2 4-5.5 4-5.5-4-5.5-4z" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                    <circle cx="7" cy="7" r="1.7" fill="currentColor" />
+                  </svg>
+                </button>
+                <button
+                  className="group-add"
+                  title="New session in this project"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onNew(project);
+                  }}
+                >
+                  <svg viewBox="0 0 12 12" width="11" height="11">
+                    <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.4" fill="none" />
+                  </svg>
+                </button>
+                <button
+                  className="group-add"
+                  title="Close project"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onCloseProject(project);
+                  }}
+                >
+                  <svg viewBox="0 0 12 12" width="10" height="10">
+                    <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.4" fill="none" />
+                  </svg>
+                </button>
+              </header>
+
+              {open && (
+                <div className="group-body">
+                  {local.map((t) => {
+                    const dropClass = drop?.key === t.id ? (drop.after ? ' drop-after' : ' drop-before') : '';
+                    return (
+                      <div
+                        key={t.id}
+                        className={`row status-row-${rowState(t)}${t.id === activeId ? ' selected' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
+                        onClick={() => props.onSelect(t.id)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          copySessionId(t);
+                        }}
+                        draggable={renamingId !== t.id}
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = 'move';
+                          setDrag({ kind: 'term', id: t.id, project });
+                        }}
+                        onDragOver={(e) => {
+                          if (drag?.kind !== 'term' || drag.id === t.id || !same(drag.project, project)) return;
+                          e.preventDefault();
+                          setDrop({ key: t.id, after: overHalf(e) });
+                        }}
+                        onDrop={(e) => {
+                          if (drag?.kind === 'term' && drop) props.onMoveTerm(drag.id, t.id, drop.after);
+                          e.preventDefault();
+                          endDrag();
+                        }}
+                      >
+                        <StatusGlyph term={t} />
+                        <div className="row-main">
+                          {renamingId === t.id ? (
+                            <RenameField
+                              initial={label(t)}
+                              onDone={(name) => props.onRename(null, name)}
+                              onCancel={() => props.onRename(null)}
+                            />
+                          ) : (
+                            <div
+                              className="row-title"
+                              title={`${label(t)}\nDouble-click or F2 to rename. Right-click to copy the session ID.`}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                props.onRename(t.id);
+                              }}
+                            >
+                              {label(t)}
+                            </div>
+                          )}
+                          <div className="row-meta">
+                            {copiedId === t.id ? (
+                              'Session ID copied'
+                            ) : (
+                              <>
+                                {statusText(t, terms)}
+                                <TurnDetail term={t} prefs={props.prefs} />
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          className="row-close"
+                          title="Close session (Ctrl+W)"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            props.onClose(t.id);
+                          }}
+                        >
+                          <svg viewBox="0 0 12 12" width="10" height="10">
+                            <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.4" fill="none" />
+                          </svg>
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {local.length === 0 && <div className="row-empty">No sessions</div>}
+                </div>
+              )}
+            </section>
+          );
+        })}
+
+        {groups.length === 0 && (
+          <div className="sidebar-empty">
+            No sessions open. Add a project, or right-click a folder in Explorer and choose Open with Clod.
+          </div>
+        )}
+      </div>
+
+      <div className="sidebar-foot">
+        <div className="foot-row">
+          <button className="add-project" onClick={props.onAdd}>
+            <svg viewBox="0 0 12 12" width="11" height="11">
+              <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.4" fill="none" />
+            </svg>
+            Add project
+          </button>
+          <button className="prefs-button" onClick={props.onPrefs} title="Preferences">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path
+                d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6.9 1.5h2.2l.4 1.8 1.3.6 1.6-1 1.5 1.5-1 1.6.6 1.3 1.8.4v2.2l-1.8.4-.6 1.3 1 1.6-1.5 1.5-1.6-1-1.3.6-.4 1.8H6.9l-.4-1.8-1.3-.6-1.6 1-1.5-1.5 1-1.6-.6-1.3-1.8-.4V6.9l1.8-.4.6-1.3-1-1.6 1.5-1.5 1.6 1 1.3-.6z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+        <div className="hints">ctrl+pgup/pgdn switch · ctrl+t new · ctrl+w close · f2 rename</div>
+      </div>
+    </aside>
+  );
+}
+
+export function RenameField({
+  initial,
+  onDone,
+  onCancel,
+  className = 'rename'
+}: {
+  initial: string;
+  onDone: (name: string) => void;
+  onCancel: () => void;
+  className?: string;
+}): JSX.Element {
+  // Unmounting a focused input can fire blur after Enter or Escape already finished.
+  const settled = useRef(false);
+  const finish = (fn: () => void) => {
+    if (settled.current) return;
+    settled.current = true;
+    fn();
+  };
+  return (
+    <input
+      className={className}
+      defaultValue={initial}
+      autoFocus
+      spellCheck={false}
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        const value = e.currentTarget.value;
+        if (e.key === 'Enter') finish(() => onDone(value));
+        else if (e.key === 'Escape') finish(onCancel);
+      }}
+      onBlur={(e) => {
+        const value = e.currentTarget.value;
+        finish(() => onDone(value));
+      }}
+    />
+  );
+}

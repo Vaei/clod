@@ -1,0 +1,41 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { ClipboardContent, ClodApi, OpenOptions, Prefs, TermMeta } from '../shared/types';
+
+function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
+  const handler = (_event: unknown, payload: T) => cb(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+const api: ClodApi = {
+  listTerminals: () => ipcRenderer.invoke('terminals:list') as Promise<TermMeta[]>,
+  openTerminal: (opts: OpenOptions) => ipcRenderer.invoke('terminals:open', opts) as Promise<TermMeta>,
+  pickProject: () => ipcRenderer.invoke('project:pick') as Promise<TermMeta | null>,
+  takeLaunch: () => ipcRenderer.invoke('launch:take') as Promise<TermMeta[]>,
+  input: (id, data) => ipcRenderer.send('terminals:input', { id, data }),
+  resize: (id, cols, rows) => ipcRenderer.send('terminals:resize', { id, cols, rows }),
+  ack: (id, bytes) => ipcRenderer.send('terminals:ack', { id, bytes }),
+  close: (id) => ipcRenderer.send('terminals:close', { id }),
+  rename: (id, name) => ipcRenderer.send('terminals:rename', { id, name }),
+  reorder: (ids) => ipcRenderer.send('terminals:reorder', ids),
+  queuePrompt: (id, afterId, prompt) => ipcRenderer.invoke('terminals:queue', { id, afterId, prompt }) as Promise<string | null>,
+  unqueue: (id) => ipcRenderer.send('terminals:unqueue', { id }),
+  openOverseer: (projectPath) => ipcRenderer.invoke('overseer:open', projectPath) as Promise<TermMeta>,
+  setUnattended: (id, on) => ipcRenderer.send('terminals:unattended', { id, on }),
+  markSeen: (id) => ipcRenderer.send('terminals:seen', { id }),
+  dismissReport: (id) => ipcRenderer.send('terminals:dismiss-report', { id }),
+  getProjects: () => ipcRenderer.invoke('projects:get') as Promise<string[]>,
+  setProjects: (paths) => ipcRenderer.send('projects:set', paths),
+  version: () => ipcRenderer.invoke('app:version') as Promise<string>,
+  getPrefs: () => ipcRenderer.invoke('prefs:get') as Promise<Prefs>,
+  setPrefs: (prefs) => ipcRenderer.invoke('prefs:set', prefs) as Promise<void>,
+  readClipboard: () => ipcRenderer.invoke('clipboard:read') as Promise<ClipboardContent>,
+  terminalMenu: (id, hasSelection) => ipcRenderer.send('terminal:menu', { id, hasSelection }),
+  onMenuAction: (cb) => subscribe('terminal:menu-action', cb),
+  writeClipboard: (text) => ipcRenderer.send('clipboard:write', text),
+  onData: (cb) => subscribe('terminal:data', cb),
+  onUpdate: (cb) => subscribe('terminal:update', cb),
+  onOpened: (cb) => subscribe('terminal:opened', cb)
+};
+
+contextBridge.exposeInMainWorld('clod', api);
