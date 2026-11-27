@@ -16,13 +16,14 @@ export function label(t: TermMeta): string {
   return t.name || (t.role === 'overseer' ? 'Overseer' : t.title) || 'New session';
 }
 
-export function statusText(t: TermMeta, all: TermMeta[]): string {
-  const base = baseStatus(t, all);
+export function statusText(t: TermMeta, all: TermMeta[], background?: string): string {
+  const base = background && t.status !== 'working' && !needsYou(t) ? `Waiting on ${background}` : baseStatus(t, all);
   return t.unattended ? `Unattended · ${base}` : base;
 }
 
 function baseStatus(t: TermMeta, all: TermMeta[]): string {
   if (t.gate) return t.gate;
+  if (t.interrupted && t.status === 'waiting') return 'Interrupted by restart';
   if (t.queued) {
     if (t.queued.blocked) return `Queued, blocked: ${t.queued.blocked}`;
     if (t.queued.ready) return 'Queued, sends when free';
@@ -47,5 +48,5 @@ function baseStatus(t: TermMeta, all: TermMeta[]): string {
 
 /** waiting splits in two: blocked on you (asking or errored) or simply finished. */
 export function needsYou(t: TermMeta): boolean {
-  return t.status === 'waiting' && Boolean(t.asking || t.error);
+  return t.status === 'waiting' && Boolean(t.asking || t.error || t.interrupted);
 }

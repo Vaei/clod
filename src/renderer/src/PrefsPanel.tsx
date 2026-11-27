@@ -40,7 +40,8 @@ const COORDINATION: Array<[keyof Prefs['coordination'], string]> = [
   ['insights', 'Insights traces are perf-sensitive'],
   ['gameRuns', 'Game, PIE and benchmark runs are perf-sensitive'],
   ['editorBlocksBuilds', "Builds wait while another project's Unreal Editor is open"],
-  ['agentLocks', 'Let sessions claim the perf lock themselves']
+  ['agentLocks', 'Let sessions claim the perf lock themselves'],
+  ['closeHung', 'Close Unreal processes that hang (5 min not responding, or a -Cmd run idle 20 min)']
 ];
 
 const EVENTS: Array<{ id: SoundEvent; label: string }> = [
@@ -180,6 +181,36 @@ export function PrefsPanel({
                     onChange={(e) => onChange({ ...prefs, copyOnSelect: e.target.checked })}
                   />
                   Copy terminal text when you select it
+                </label>
+              </div>
+              <div className="pref-row">
+                <label className="pref-check">
+                  <input
+                    type="checkbox"
+                    checked={prefs.tidyCopy}
+                    onChange={(e) => onChange({ ...prefs, tidyCopy: e.target.checked })}
+                  />
+                  Tidy copied text: join wrapped lines, drop padding (Ctrl+Shift+C copies as shown)
+                </label>
+              </div>
+              <div className="pref-row">
+                <label className="pref-check">
+                  <input
+                    type="checkbox"
+                    checked={prefs.continueLists}
+                    onChange={(e) => onChange({ ...prefs, continueLists: e.target.checked })}
+                  />
+                  Continue numbered and bulleted lists on Shift+Enter
+                </label>
+              </div>
+              <div className="pref-row">
+                <label className="pref-check">
+                  <input
+                    type="checkbox"
+                    checked={prefs.boostPriority}
+                    onChange={(e) => onChange({ ...prefs, boostPriority: e.target.checked })}
+                  />
+                  Keep typing responsive under load (runs Claude above normal priority)
                 </label>
               </div>
             </section>

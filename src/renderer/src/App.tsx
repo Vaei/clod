@@ -7,7 +7,7 @@ import { QueuePanel } from './QueuePanel';
 import { useAttention } from './attention';
 import { soundFor } from './sounds';
 import { StatusGlyph } from './StatusGlyph';
-import { TerminalStage } from './TerminalStage';
+import { screenBackground, TerminalStage } from './TerminalStage';
 import { label, needsYou, statusText, type Prefs, type TermMeta } from './types';
 
 const api = window.clod;
@@ -36,6 +36,8 @@ export function App(): JSX.Element {
   projectsRef.current = projects;
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  // Sessions whose turn ended with work still running in the background, from Claude's status line.
+  const [background, setBackground] = useState<Record<string, string>>({});
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
@@ -98,6 +100,18 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     void api.getProjects().then(setProjects);
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next: Record<string, string> = {};
+      for (const t of termsRef.current) {
+        const running = t.status !== 'working' ? screenBackground(t.id) : undefined;
+        if (running) next[t.id] = running;
+      }
+      setBackground((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    }, 2000);
+    return () => clearInterval(timer);
   }, []);
 
   const saveProjects = useCallback((next: string[]) => {
@@ -293,12 +307,13 @@ export function App(): JSX.Element {
           })
         }
         prefs={prefs}
+        background={background}
       />
       <main className="main">
         <header className="titlebar">
           {active && (
             <>
-              <StatusGlyph term={active} />
+              <StatusGlyph term={active} background={background[active.id]} />
               {renaming?.where === 'title' && renamingId === active.id ? (
                 <RenameField
                   className="rename rename-title"
@@ -315,7 +330,7 @@ export function App(): JSX.Element {
                   {label(active)}
                 </span>
               )}
-              <span className={`titlebar-status status-text-${active.status === 'waiting' && !needsYou(active) ? 'done' : active.status}`}>{statusText(active, terms)}
+              <span className={`titlebar-status status-text-${active.status === 'waiting' && !needsYou(active) ? 'done' : active.status}`}>{statusText(active, terms, background[active.id])}
                 <TurnDetail term={active} prefs={prefs} />
               </span>
               <span className="titlebar-path">{active.projectPath}</span>
@@ -354,7 +369,10 @@ export function App(): JSX.Element {
             }}
           />
         )}
-        <TerminalStage terms={terms} activeId={activeId} copyOnSelect={prefs?.copyOnSelect !== false} />
+        <TerminalStage terms={terms} activeId={activeId} copyOnSelect={prefs?.copyOnSelect !== false}
+          listContinuation={prefs?.continueLists !== false}
+          tidy={prefs?.tidyCopy !== false}
+        />
         {terms.length === 0 && (
           <div className="empty">
             <div className="empty-mark">://</div>

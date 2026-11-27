@@ -1069,3 +1069,50 @@ button {
   margin-top: auto;
   padding-top: 16px;
 }
+
+.copy-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 4;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: #2a2e36;
+  border: 1px solid #3a3f49;
+  color: #e5e9ef;
+  font-size: 12px;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: toast 1.4s ease-out forwards;
+}
+
+@keyframes toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+  12%,
+  70% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.status-background {
+  color: #7b828d;
+}
+
+.status-background::before {
+  display: none;
+}
+
+.status-background svg {
+  animation: spin 2.4s linear infinite;
+}
+
+.status-row-background .row-meta {
+  color: var(--dim);
+}

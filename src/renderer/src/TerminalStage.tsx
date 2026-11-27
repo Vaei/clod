@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { clearInput, deleteSelection } from './promptEdit';
+import { tidyCopy } from './tidyCopy';
 import type { TermMeta } from './types';
 
 const api = window.clod;
@@ -40,6 +42,24 @@ const SPINNER_SCAN_LINES = 30;
  * The token count on Claude's own status line ("(20m 17s · 17.6k tokens)"), read from the rendered screen. It counts
  * while Claude streams, so it matches what the terminal shows; the transcript only has finished messages.
  */
+const STILL_RUNNING = /(\d+ (?:background )?(?:shells?|agents?|tasks?)) still running/;
+const DONE_LINE = /· done\b|still running/;
+
+/**
+ * What Claude left running after its turn ended ("1 shell still running" on its last status line), so a session that
+ * will carry on by itself does not read as idle. Only the most recent status line counts.
+ */
+export function screenBackground(id: string): string | undefined {
+  const buffer = screens.get(id)?.buffer.active;
+  if (!buffer) return undefined;
+  const bottom = buffer.baseY + buffer.cursorY;
+  for (let y = bottom; y >= Math.max(0, bottom - SPINNER_SCAN_LINES); y--) {
+    const line = buffer.getLine(y)?.translateToString(true) ?? '';
+    if (DONE_LINE.test(line)) return STILL_RUNNING.exec(line)?.[1];
+  }
+  return undefined;
+}
+
 export function screenTokens(id: string): number | undefined {
   const buffer = screens.get(id)?.buffer.active;
   if (!buffer) return undefined;
@@ -60,14 +80,81 @@ function pasteInto(term: Terminal, id: string): void {
   });
 }
 
+/** Set from preferences: Shift+Enter carries a list's number or bullet onto the new line. */
+let continueLists = true;
+/** Set from preferences: copies undo Claude's line wrapping and padding. */
+let tidyCopies = true;
+
+/** Copies the selection, tidied unless `tidy` is false (Ctrl+Shift+C copies it exactly as shown), and says so. */
+function copySelection(term: Terminal, tidy: boolean): void {
+  const raw = term.getSelection();
+  const startCol = term.getSelectionPosition()?.start.x ?? 0;
+  api.writeClipboard(tidy && tidyCopies ? tidyCopy(raw, term.cols, startCol) : raw);
+  window.dispatchEvent(new CustomEvent('clod:copied'));
+}
+
+// The terminal trims trailing spaces, so an empty item reads as the bare marker.
+const LIST_ITEM = /^(\s*)(?:(\d+)([.)])|([-*•+]))(?:(\s+)(.*))?$/;
+// Claude's prompt marks its first line with "❯ " and indents the rest by two spaces.
+const PROMPT_PREFIX = /^(?:[❯›>]\s|\s\s)/;
+
+/** The logical line the cursor is on, joining rows the terminal soft-wrapped. */
+function cursorLine(term: Terminal): string {
+  const buffer = term.buffer.active;
+  let y = buffer.baseY + buffer.cursorY;
+  let text = buffer.getLine(y)?.translateToString(true) ?? '';
+  while (y > 0 && buffer.getLine(y)?.isWrapped) {
+    y--;
+    text = (buffer.getLine(y)?.translateToString(true) ?? '') + text;
+  }
+  return text.replace(PROMPT_PREFIX, '');
+}
+
+/**
+ * A new line in Claude's prompt (ESC+CR; plain CR would submit). After a list item it starts the next item; on an
+ * empty item it removes the marker instead, ending the list.
+ */
+function newLine(term: Terminal, id: string): void {
+  const item = continueLists ? LIST_ITEM.exec(cursorLine(term)) : null;
+  if (!item) {
+    api.input(id, '\x1b\r');
+    return;
+  }
+  const [, indent, num, delim, bullet, typedGap, rest = ''] = item;
+  // A trimmed empty item lost its gap; the one Clod inserts is a single space.
+  const gap = typedGap ?? ' ';
+  const marker = num ? `${num}${delim}` : bullet;
+  if (!rest.trim()) {
+    api.input(id, '\x7f'.repeat(indent.length + marker.length + gap.length));
+    return;
+  }
+  const next = num ? `${Number(num) + 1}${delim}` : bullet;
+  api.input(id, `\x1b\r${indent}${next}${gap}`);
+}
+
 /**
  * Ctrl+C copies when text is selected and interrupts otherwise. Ctrl+V and Shift+Insert paste text, images and
  * copied files. Ctrl+Shift+C/V always copy/paste. Shift+Enter adds a line to Claude's prompt.
  */
 function terminalKey(term: Terminal, id: string, e: KeyboardEvent): boolean {
+  const send = (data: string) => api.input(id, data);
+  if (e.key === 'Backspace' && e.ctrlKey && e.shiftKey && !e.altKey) {
+    if (e.type === 'keydown') clearInput(term, send);
+    e.preventDefault();
+    return false;
+  }
+  if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && term.hasSelection()) {
+    if (e.type !== 'keydown') return false;
+    if (deleteSelection(term, send)) {
+      e.preventDefault();
+      return false;
+    }
+    term.clearSelection();
+    return true;
+  }
   // Claude reads ESC+CR as a newline in its prompt; plain CR would submit.
   if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-    if (e.type === 'keydown') api.input(id, '\x1b\r');
+    if (e.type === 'keydown') newLine(term, id);
     e.preventDefault();
     return false;
   }
@@ -79,7 +166,7 @@ function terminalKey(term: Terminal, id: string, e: KeyboardEvent): boolean {
   if (key === 'c') {
     if (!term.hasSelection()) return !e.shiftKey;
     if (e.type === 'keydown') {
-      api.writeClipboard(term.getSelection());
+      copySelection(term, !e.shiftKey);
       term.clearSelection();
     }
     e.preventDefault();
@@ -92,9 +179,24 @@ function terminalKey(term: Terminal, id: string, e: KeyboardEvent): boolean {
   return false;
 }
 
-type StageProps = { terms: TermMeta[]; activeId: string | null; copyOnSelect: boolean };
+type StageProps = {
+  terms: TermMeta[];
+  activeId: string | null;
+  copyOnSelect: boolean;
+  listContinuation: boolean;
+  tidy: boolean;
+};
 
-export function TerminalStage({ terms, activeId, copyOnSelect }: StageProps): JSX.Element {
+export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation, tidy }: StageProps): JSX.Element {
+  continueLists = listContinuation;
+  tidyCopies = tidy;
+  const [copied, setCopied] = useState(0);
+
+  useEffect(() => {
+    const onCopied = () => setCopied((n) => n + 1);
+    window.addEventListener('clod:copied', onCopied);
+    return () => window.removeEventListener('clod:copied', onCopied);
+  }, []);
   const copyOnSelectRef = useRef(copyOnSelect);
   copyOnSelectRef.current = copyOnSelect;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -150,7 +252,7 @@ export function TerminalStage({ terms, activeId, copyOnSelect }: StageProps): JS
         // Selection changes on every mouse move of a drag; copy once it settles.
         window.clearTimeout(copyTimer);
         copyTimer = window.setTimeout(() => {
-          if (term.hasSelection()) api.writeClipboard(term.getSelection());
+          if (term.hasSelection()) copySelection(term, true);
         }, 150);
       });
 
@@ -183,10 +285,10 @@ export function TerminalStage({ terms, activeId, copyOnSelect }: StageProps): JS
       const entry = mapRef.current.get(id);
       if (!entry) return;
       const { term } = entry;
-      if (action === 'copy' && term.hasSelection()) api.writeClipboard(term.getSelection());
+      if (action === 'copy' && term.hasSelection()) copySelection(term, true);
       else if (action === 'paste') pasteInto(term, id);
       else if (action === 'selectAll') term.selectAll();
-      else if (action === 'clear') term.clear();
+      else if (action === 'clearInput') clearInput(term, (data) => api.input(id, data));
       else return;
       term.focus();
     });
@@ -251,5 +353,13 @@ export function TerminalStage({ terms, activeId, copyOnSelect }: StageProps): JS
     };
   }, [activeId]);
 
-  return <div className="stage" ref={hostRef} />;
+  return (
+    <div className="stage" ref={hostRef}>
+      {copied > 0 && (
+        <div key={copied} className="copy-toast" role="status">
+          Copied
+        </div>
+      )}
+    </div>
+  );
 }

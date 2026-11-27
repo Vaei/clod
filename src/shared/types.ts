@@ -21,6 +21,8 @@ export type TermMeta = {
   /** Decisions to show you: set when unattended is turned off or the session finishes. */
   report?: string[];
   role?: 'overseer';
+  /** It was working when Clod closed, so the task stopped part way. */
+  interrupted?: boolean;
   /** Why a shell command is held back by build or perf coordination. */
   gate?: string;
 };
@@ -41,6 +43,12 @@ export type Prefs = {
   hideFeedbackSurvey: boolean;
   /** Selecting text in a terminal copies it. */
   copyOnSelect: boolean;
+  /** Copied terminal text has Claude's line wrapping and padding removed. */
+  tidyCopy: boolean;
+  /** Shift+Enter after a numbered or bulleted line starts the next item. */
+  continueLists: boolean;
+  /** Runs Claude and Clod above normal priority so typing keeps up while builds load the CPU. */
+  boostPriority: boolean;
   /** Unreal build and perf coordination between sessions. */
   coordination: {
     enabled: boolean;
@@ -48,6 +56,8 @@ export type Prefs = {
     gameRuns: boolean;
     editorBlocksBuilds: boolean;
     agentLocks: boolean;
+    /** Close Unreal processes that stay not responding, or -Cmd runs with no CPU activity. */
+    closeHung: boolean;
   };
   showTokens: boolean;
   volume: number;
@@ -58,7 +68,7 @@ export type Prefs = {
 /** A prompt held until another session finishes a turn. ready: that turn ended, sent once this session is free. */
 export type Queued = { afterId: string; prompt: string; ready: boolean; blocked?: string };
 
-export type MenuAction = 'copy' | 'paste' | 'selectAll' | 'clear' | 'copyId' | 'rename' | 'queue' | 'unattended' | 'close';
+export type MenuAction = 'copy' | 'paste' | 'selectAll' | 'clearInput' | 'copyId' | 'rename' | 'queue' | 'unattended' | 'close';
 
 export type ClipboardContent = { text: string; image: boolean; files: string[] };
 

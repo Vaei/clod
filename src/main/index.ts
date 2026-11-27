@@ -4,14 +4,17 @@ import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Gate } from './gate';
+import { boostClaude, boostSelf } from './priority';
 import { handleMcp } from './mcp';
-import { PtyManager, type HookPayload } from './ptys';
-import { OVERSEER_PROMPT, toolsFor } from './tools';
+import { PtyManager, type HookPayload, type SavedSession } from './ptys';
+import { OVERSEER_PROMPT, SESSION_PROMPT, toolsFor } from './tools';
+import { UnrealWatch } from './unreal';
 import type { ClipboardContent, MenuAction, Prefs, TermMeta } from '../shared/types';
 
 let win: BrowserWindow | null = null;
 let ptys: PtyManager;
 let gate: Gate;
+let watch: UnrealWatch;
 const mcpToken = crypto.randomBytes(16).toString('hex');
 let serverPort = 0;
 let rendererReady = false;
@@ -47,7 +50,10 @@ const DEFAULT_PREFS: Prefs = {
   flashScreen: true,
   hideFeedbackSurvey: true,
   copyOnSelect: true,
-  coordination: { enabled: true, insights: true, gameRuns: true, editorBlocksBuilds: true, agentLocks: true },
+  tidyCopy: true,
+  continueLists: true,
+  boostPriority: true,
+  coordination: { enabled: true, insights: true, gameRuns: true, editorBlocksBuilds: true, agentLocks: true, closeHung: true },
   showTokens: true,
   volume: 0.7,
   outputDevice: 'default',
@@ -75,7 +81,7 @@ function saveOpen(): void {
   if (!quitting && restored) writeJson('open.json', ptys.resumable(fs.existsSync));
 }
 
-function readOpen(): Array<{ projectPath: string; sessionId: string; role?: 'overseer' }> {
+function readOpen(): SavedSession[] {
   const list = readJson<unknown>('open.json', []);
   if (!Array.isArray(list)) return [];
   return list.filter((e) => e && typeof e.projectPath === 'string' && typeof e.sessionId === 'string');
@@ -99,6 +105,7 @@ function foldersIn(argv: string[]): string[] {
 async function gatedPreToolUse(id: string, p: HookPayload & { tool_input?: { command?: string }; tool_use_id?: string }, res: http.ServerResponse) {
   let closed = false;
   res.on('close', () => (closed = true));
+  watch.noteLaunch(id, String(p.tool_input?.command ?? ''));
   const reason = await gate.acquire(
     id,
     ptys.list().find((t) => t.id === id)?.projectPath ?? '',
@@ -126,7 +133,7 @@ function startServer(): Promise<number> {
       if (mcp) {
         if (req.headers.authorization !== `Bearer ${mcpToken}`) return void res.writeHead(401).end();
         if (req.method !== 'POST') return void res.writeHead(405).end();
-        handleMcp(req, res, body, toolsFor(mcp[1], ptys, gate, prefs.coordination.agentLocks, (dir) => openAndShow(dir)));
+        handleMcp(req, res, body, toolsFor(mcp[1], ptys, gate, watch, prefs.coordination.agentLocks, (dir) => openAndShow(dir)));
         return;
       }
       let reply: unknown = null;
@@ -194,6 +201,12 @@ function clipboardFiles(): string[] {
 function readClipboard(): ClipboardContent {
   const text = clipboard.readText();
   return { text, image: !text && !clipboard.readImage().isEmpty(), files: text ? [] : clipboardFiles() };
+}
+
+function applyPriority(p: Prefs): void {
+  if (!p.boostPriority) return;
+  boostSelf(app.getAppMetrics().map((m) => m.pid));
+  void boostClaude(ptys.shellPids());
 }
 
 function onTermChange(term: TermMeta, prev: TermMeta): void {
@@ -308,14 +321,21 @@ async function start(): Promise<void> {
   prefs = loadPrefs();
 
   serverPort = await startServer();
-  fs.writeFileSync(dataFile('overseer-prompt.md'), OVERSEER_PROMPT);
+  fs.writeFileSync(dataFile('session-prompt.md'), SESSION_PROMPT);
+  fs.writeFileSync(dataFile('overseer-prompt.md'), `${SESSION_PROMPT}
+
+${OVERSEER_PROMPT}`);
   ptys = new PtyManager({
     webContents: () => win?.webContents ?? null,
     settingsFile: writeHookSettings(),
     hookPort: serverPort,
     mcpConfig: writeMcpConfig,
     overseerPrompt: dataFile('overseer-prompt.md'),
+    sessionPrompt: dataFile('session-prompt.md'),
     onClose: (id) => gate.release(id),
+    onClaudeStarted: (shellPid) => {
+      if (prefs.boostPriority) void boostClaude([shellPid]);
+    },
     names: () => names,
     permissionMode: () => prefs.permissionMode ?? 'manual',
     extraEnv: (): Record<string, string> => (prefs.hideFeedbackSurvey ? { CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: '1' } : {}),
@@ -334,6 +354,15 @@ async function start(): Promise<void> {
         const p = t.projectPath.toLowerCase();
         return p.startsWith(dir) || dir.startsWith(p);
       })
+  );
+
+  watch = new UnrealWatch(
+    (id) => {
+      const t = ptys.list().find((x) => x.id === id && x.status !== 'exited' && x.status !== 'ended');
+      return t ? t.name || t.title || 'a session' : null;
+    },
+    () => prefs.coordination.enabled && prefs.coordination.closeHung,
+    (p) => logError(`Closed hung ${p.name} ${p.pid} (${p.why ?? 'on request'})`)
   );
 
   ipcMain.handle('terminals:list', () => ptys.list());
@@ -364,7 +393,7 @@ async function start(): Promise<void> {
 
   ipcMain.handle('launch:take', () => {
     if (!restored) {
-      for (const e of readOpen()) if (fs.existsSync(e.projectPath)) ptys.open(e.projectPath, e.sessionId, e.role);
+      for (const e of readOpen()) if (fs.existsSync(e.projectPath)) ptys.open(e.projectPath, e.sessionId, e.role, e.state);
     }
     rendererReady = true;
     restored = true;
@@ -414,6 +443,7 @@ async function start(): Promise<void> {
   ipcMain.handle('app:version', () => app.getVersion());
   ipcMain.handle('prefs:get', () => prefs);
   ipcMain.handle('prefs:set', (_event, next: Prefs) => {
+    if (next.boostPriority && !prefs.boostPriority) applyPriority(next);
     prefs = next;
     writeJson('prefs.json', prefs);
   });
@@ -426,7 +456,7 @@ async function start(): Promise<void> {
       { label: 'Copy', accelerator: 'Ctrl+C', enabled: hasSelection, click: act('copy') },
       { label: 'Paste', accelerator: 'Ctrl+V', click: act('paste') },
       { label: 'Select all', click: act('selectAll') },
-      { label: 'Clear screen', click: act('clear') },
+      { label: 'Clear typed text', accelerator: 'Ctrl+Shift+Backspace', click: act('clearInput') },
       { type: 'separator' },
       { label: 'Copy session ID', enabled: Boolean(term.sessionId), click: act('copyId') },
       { label: 'Rename', accelerator: 'F2', click: act('rename') },
@@ -442,6 +472,8 @@ async function start(): Promise<void> {
   ipcMain.on('clipboard:write', (_event, text: string) => clipboard.writeText(text));
 
   createWindow();
+  // Renderer and GPU processes start with the window; boost once they exist.
+  win?.webContents.once('did-finish-load', () => applyPriority(prefs));
 }
 
 app.on('before-quit', () => {

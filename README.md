@@ -38,6 +38,8 @@ You need Windows, [Git for Windows](https://git-scm.com/download/win) installed 
 
 **A session says "Waiting: Unreal Editor for X is open".** Its build waits until another project's editor closes. Sessions in the editor's own project aren't held. To stop waiting, turn off **Builds wait while another project's Unreal Editor is open** in **Preferences > Unreal**.
 
+**Typing lags while a build runs.** Turn on **Keep typing responsive under load** in **Preferences > Display**. It runs Claude and Clod above normal priority; it applies to sessions started after you turn it on, and to Clod at once. Claude still draws each keystroke itself, so extreme load can still slow it.
+
 **Quitting warns that sessions are working.** Quitting stops them mid-task. They reopen next launch, but the interrupted task doesn't continue on its own.
 
 ## Use it
@@ -53,27 +55,30 @@ You need Windows, [Git for Windows](https://git-scm.com/download/win) installed 
 | Rename a session | Double-click its name, or press F2 |
 | Copy a session's ID | Right-click the session |
 | Reorder | Drag sessions within a project, or drag project headers |
-| Copy | Select text; it's copied as you select. Ctrl+C also copies a selection, and without one interrupts Claude |
-| Terminal menu | Right-click in the terminal: copy, paste, select all, clear, copy session ID, rename, queue, unattended, close |
+| Copy | Select text; it's copied as you select, with Claude's line wrapping undone. Ctrl+C also copies a selection, and without one interrupts Claude. Ctrl+Shift+C copies exactly as shown |
+| Terminal menu | Right-click in the terminal: copy, paste, select all, clear typed text, copy session ID, rename, queue, unattended, close |
 | Paste | Ctrl+V or Shift+Insert. Images go to Claude as Alt+V; copied files paste as paths |
-| New line in Claude's prompt | Shift+Enter |
+| Delete selected prompt text | Select it with the mouse, then Delete or Backspace |
+| Clear what you've typed | Ctrl+Shift+Backspace |
+| New line in Claude's prompt | Shift+Enter. After a `1.`, `-`, `*` or `•` item it starts the next item; on an empty item it ends the list |
 | Run a prompt after another session finishes | **Queue prompt** in the title bar, pick the session to wait for, Ctrl+Enter |
 | Let Claude decide instead of asking | **Unattended** in the title bar. Its decisions are listed when you turn it off or it finishes |
 | Direct a project's sessions from one place | The eye on the project header opens its overseer. Ask it what each session in that project is doing, or to send or queue prompts |
 | Change sounds, permissions, the feedback survey and Unreal rules | The gear at the bottom of the sidebar |
 
-Sessions still open when you quit Clod reopen on the next launch.
+Sessions still open when you quit Clod reopen on the next launch, with the state they had. One that was working shows **Interrupted by restart**.
 
 | State | Shown as |
 | --- | --- |
 | Working | Spinning ring, with elapsed time and output tokens |
 | Needs your answer, or errored | Throbbing amber dot, bold title. Repeats its sound and flashes the window until you look at it |
 | Finished | Still teal dot until you have looked at it and moved on. Sounds once |
+| Waiting on background work | Slow grey spinner, "Waiting on 1 shell". Claude ended its turn with a shell or agent still running and carries on when it finishes |
 | Queued | Two bars |
 | Idle | Hollow ring |
 | Claude exited | Dash |
 
-When two sessions start an Unreal build, the second waits until the first ends, and its row says why. Perf-sensitive runs (Insights traces, game, PIE and benchmark runs) also wait for builds and for each other. Sessions can hold the perf lock across several commands with the `claim_perf_lock` tool.
+When two sessions start an Unreal build, the second waits until the first ends, and its row says why. Perf-sensitive runs (Insights traces, game, PIE and benchmark runs) also wait for builds and for each other. Sessions can hold the perf lock across several commands with the `claim_perf_lock` tool. Every session can list Unreal processes with `unreal_processes` and close one that is hung, its own, or unowned in its project with `stop_unreal_process`, so a stuck editor doesn't leave sessions waiting on you. Clod also closes Unreal processes that stay not responding for 5 minutes, or `-Cmd` runs with no CPU activity for 20 minutes.
 
 ## Options
 
@@ -90,6 +95,18 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 ## Changelog
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
+
+### 0.2.0 (2026-11-28)
+
+- Claude and Clod run above normal priority, so typing keeps up while builds load the CPU.
+- Shift+Enter continues numbered and bulleted lists.
+- Sessions that ended a turn with a shell or agent still running show "Waiting on" instead of idle.
+- Sessions can see who owns each Unreal process and close hung ones; Clod closes hung ones itself.
+- Reopened sessions keep their state (finished, needs your answer), and ones cut off mid-task show "Interrupted by restart".
+- Delete or Backspace removes selected prompt text, and Ctrl+Shift+Backspace clears the prompt.
+- Copied text has Claude's line wrapping and padding removed, and a notice confirms each copy.
+- Token counts match the terminal while Claude is streaming.
+- An Unreal Editor only holds builds from other projects, and only while a session works in its project. A turn that ends releases its locks, and the terminal menu can run a held command now.
 
 ### 0.1.0 (2026-11-28)
 

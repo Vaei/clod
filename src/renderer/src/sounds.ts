@@ -139,6 +139,8 @@ export async function outputDevices(): Promise<Array<{ id: string; label: string
 
 /** Which sound a status change calls for, if any. Interrupting a session yourself plays nothing. */
 export function soundFor(prev: TermMeta, next: TermMeta): SoundEvent | null {
+  // A reopened session settling into its saved state is not news.
+  if (prev.status === 'starting') return null;
   if (next.queued?.blocked && !prev.queued?.blocked) return 'stopped';
   if (next.status === prev.status && next.asking === prev.asking) return null;
   if (next.status === 'waiting' && next.asking) return 'question';

@@ -24,6 +24,7 @@ type Props = {
   onCloseProject: (projectPath: string) => void;
   projects: string[];
   prefs: Prefs | null;
+  background: Record<string, string>;
 };
 
 const rowState = (t: TermMeta) =>
@@ -152,7 +153,7 @@ export function Sidebar(props: Props): JSX.Element {
                     return (
                       <div
                         key={t.id}
-                        className={`row status-row-${rowState(t)}${t.id === activeId ? ' selected' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
+                        className={`row status-row-${props.background[t.id] && !needsYou(t) ? 'background' : rowState(t)}${t.id === activeId ? ' selected' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
                         onClick={() => props.onSelect(t.id)}
                         onContextMenu={(e) => {
                           e.preventDefault();
@@ -174,7 +175,7 @@ export function Sidebar(props: Props): JSX.Element {
                           endDrag();
                         }}
                       >
-                        <StatusGlyph term={t} />
+                        <StatusGlyph term={t} background={props.background[t.id]} />
                         <div className="row-main">
                           {renamingId === t.id ? (
                             <RenameField
@@ -199,7 +200,7 @@ export function Sidebar(props: Props): JSX.Element {
                               'Session ID copied'
                             ) : (
                               <>
-                                {statusText(t, terms)}
+                                {statusText(t, terms, props.background[t.id])}
                                 <TurnDetail term={t} prefs={props.prefs} />
                               </>
                             )}

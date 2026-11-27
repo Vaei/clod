@@ -1,8 +1,15 @@
 import type { Gate } from './gate';
+import type { UnrealWatch } from './unreal';
 import type { Tool } from './mcp';
 import type { PtyManager } from './ptys';
 import { recentActivity } from './sessions';
 import type { TermMeta } from '../shared/types';
+
+/** Every session gets this, so a stuck Unreal process is dealt with instead of waiting on the user. */
+export const SESSION_PROMPT = `You are running inside Clod, which coordinates Unreal Engine work between several Claude sessions.
+If an Unreal Editor, -Cmd run or game process seems stuck or is in your way, call the clod unreal_processes tool:
+it shows which session owns each one and whether it is hung. Close a hung one, your own, or an unowned one in your
+project with stop_unreal_process, then carry on. Do not stop and wait for the user to close it.`;
 
 export const OVERSEER_PROMPT = `You are the overseer for this project inside Clod, an app running several Claude Code sessions side by side.
 The user talks to you instead of to each session in this project. Use the clod tools to see what every session is doing,
@@ -128,9 +135,41 @@ function overseerTools(ptys: PtyManager, self: TermMeta, open: (dir: string) => 
   ];
 }
 
-export function toolsFor(termId: string, ptys: PtyManager, gate: Gate, agentLocks: boolean, open: (dir: string) => TermMeta): Tool[] {
+function unrealTools(watch: UnrealWatch, termId: string, projectPath: string): Tool[] {
+  return [
+    {
+      name: 'unreal_processes',
+      description:
+        'Running Unreal Editor, -Cmd and game processes: pid, project, which Clod session owns it, and whether it is hung ' +
+        '(not responding, or a -Cmd run with no CPU activity).',
+      inputSchema: { type: 'object', properties: {} },
+      run: async () => {
+        await watch.refresh();
+        return watch.describe();
+      }
+    },
+    {
+      name: 'stop_unreal_process',
+      description:
+        'Close an Unreal process by pid. Allowed when it is hung, is yours, or has no owner and belongs to your project; ' +
+        'otherwise it says who owns it.',
+      inputSchema: { type: 'object', properties: { pid: { type: 'number' } }, required: ['pid'] },
+      run: (a) => watch.stop(termId, projectPath, Number(a.pid))
+    }
+  ];
+}
+
+export function toolsFor(
+  termId: string,
+  ptys: PtyManager,
+  gate: Gate,
+  watch: UnrealWatch,
+  agentLocks: boolean,
+  open: (dir: string) => TermMeta
+): Tool[] {
   const self = ptys.list().find((t) => t.id === termId);
   const overseer = self?.role === 'overseer';
   const locks = agentLocks || overseer ? lockTools(gate, termId) : [];
-  return overseer && self ? [...overseerTools(ptys, self, open), ...locks] : locks;
+  const unreal = self ? unrealTools(watch, termId, self.projectPath) : [];
+  return overseer && self ? [...overseerTools(ptys, self, open), ...locks, ...unreal] : [...locks, ...unreal];
 }

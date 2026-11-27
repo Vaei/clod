@@ -19,6 +19,13 @@ const TITLE_POLL_MS = 2000;
 // Set when Clod itself runs inside a Claude session; a child Claude would treat itself as nested.
 const INHERITED_CLAUDE_VARS = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SSE_PORT'];
 
+export type SavedSession = {
+  projectPath: string;
+  sessionId: string;
+  role?: 'overseer';
+  state?: { status: TermMeta['status']; asking: boolean; error: boolean };
+};
+
 export type HookPayload = {
   hook_event_name?: string;
   session_id?: string;
@@ -54,6 +61,8 @@ type Term = TermMeta & {
   asking: boolean;
   lastHookAt: number;
   tokens?: TurnTokens;
+  /** State saved at the last quit, applied once Claude reports the reopened session. */
+  restore?: SavedSession['state'];
   /** Transcript offset where the current unattended stretch began. */
   decisionsFrom?: number;
   reported?: boolean;
@@ -69,16 +78,18 @@ type Options = {
   /** Writes the terminal's MCP config and returns its path. */
   mcpConfig: (termId: string) => string;
   overseerPrompt: string;
+  sessionPrompt: string;
   onChange: (term: TermMeta, prev: TermMeta) => void;
   onClose: (termId: string) => void;
+  onClaudeStarted: (shellPid: number) => void;
 };
 
 let counter = 0;
 
 function meta(t: Term): TermMeta {
   const { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens } = t;
-  const { queued, unattended, report, role, gate } = t;
-  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, unattended, report, role, gate };
+  const { queued, unattended, report, role, gate, interrupted } = t;
+  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, unattended, report, role, gate, interrupted };
 }
 
 const label = (t: TermMeta) => t.name || t.title || 'New session';
@@ -100,14 +111,19 @@ export class PtyManager {
   }
 
   /** Terminals worth reopening next launch: Claude still running with a transcript on disk. */
-  resumable(exists: (file: string) => boolean): Array<{ projectPath: string; sessionId: string; role?: 'overseer' }> {
+  resumable(exists: (file: string) => boolean): SavedSession[] {
     return [...this.terms.values()]
       .filter((t) => t.sessionId && t.transcriptPath && exists(t.transcriptPath))
       .filter((t) => t.status !== 'ended' && t.status !== 'exited')
-      .map((t) => ({ projectPath: t.projectPath, sessionId: t.sessionId!, role: t.role }));
+      .map((t) => ({
+        projectPath: t.projectPath,
+        sessionId: t.sessionId!,
+        role: t.role,
+        state: { status: t.status, asking: t.asking, error: Boolean(t.error) }
+      }));
   }
 
-  open(dir: string, sessionId?: string, role?: 'overseer'): TermMeta {
+  open(dir: string, sessionId?: string, role?: 'overseer', restore?: SavedSession['state']): TermMeta {
     // One spelling per folder, so sessions group together whichever way the path arrived.
     const projectPath = path.resolve(dir);
     const wc = this.opts.webContents();
@@ -120,7 +136,7 @@ export class PtyManager {
       `--permission-mode ${this.opts.permissionMode()}`,
       '--settings "$CLOD_SETTINGS"',
       '--mcp-config "$CLOD_MCP"',
-      role === 'overseer' ? '--append-system-prompt-file "$CLOD_OVERSEER_PROMPT"' : ''
+      role === 'overseer' ? '--append-system-prompt-file "$CLOD_OVERSEER_PROMPT"' : '--append-system-prompt-file "$CLOD_SESSION_PROMPT"'
     ]
       .filter(Boolean)
       .join(' ');
@@ -135,6 +151,7 @@ export class PtyManager {
       CLOD_SETTINGS: this.opts.settingsFile.replace(/\\/g, '/'),
       CLOD_MCP: this.opts.mcpConfig(id).replace(/\\/g, '/'),
       CLOD_OVERSEER_PROMPT: this.opts.overseerPrompt.replace(/\\/g, '/'),
+      CLOD_SESSION_PROMPT: this.opts.sessionPrompt.replace(/\\/g, '/'),
       ...this.opts.extraEnv()
     };
     for (const key of INHERITED_CLAUDE_VARS) delete env[key];
@@ -164,7 +181,8 @@ export class PtyManager {
       bootCommand: command,
       asking: false,
       lastHookAt: 0,
-      role
+      role,
+      restore
     };
     this.terms.set(id, term);
 
@@ -209,10 +227,25 @@ export class PtyManager {
       case 'SessionStart':
         patch.status = 'idle';
         patch.asking = false;
+        // A reopened session shows what it was doing when Clod closed, not a blank idle.
+        if (term.restore) {
+          const was = term.restore;
+          term.restore = undefined;
+          if (was.status === 'working') {
+            patch.status = 'waiting';
+            patch.interrupted = true;
+          } else if (was.status === 'waiting') {
+            patch.status = 'waiting';
+            patch.asking = was.asking;
+          }
+        }
+        // A new Claude process; it is running by now, so it can be found and boosted.
+        this.opts.onClaudeStarted(term.proc.pid);
         break;
       case 'UserPromptSubmit':
         patch.status = 'working';
         patch.asking = false;
+        patch.interrupted = false;
         patch.turnStartedAt = Date.now();
         patch.turnTokens = 0;
         patch.tokens = new TurnTokens(p.transcript_path ?? term.transcriptPath ?? '');
@@ -306,6 +339,10 @@ export class PtyManager {
     if (term) this.update(term, { queued: { afterId: id, prompt, ready: true } });
   }
 
+  shellPids(): number[] {
+    return [...this.terms.values()].filter((t) => !t.exited).map((t) => t.proc.pid);
+  }
+
   transcript(id: string): string | undefined {
     return this.terms.get(id)?.transcriptPath;
   }
@@ -313,7 +350,7 @@ export class PtyManager {
   /** You have looked at a finished session and moved on, so it reads as idle rather than waiting. */
   markSeen(id: string): void {
     const term = this.terms.get(id);
-    if (term && term.status === 'waiting' && !term.asking && !term.error) this.update(term, { status: 'idle' });
+    if (term && term.status === 'waiting' && !term.asking && !term.error && !term.interrupted) this.update(term, { status: 'idle' });
   }
 
   dismissReport(id: string): void {
