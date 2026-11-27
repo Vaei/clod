@@ -9,6 +9,7 @@ import { handleMcp } from './mcp';
 import { PtyManager, type HookPayload, type SavedSession } from './ptys';
 import { OVERSEER_PROMPT, SESSION_PROMPT, toolsFor } from './tools';
 import { UnrealWatch } from './unreal';
+import { CHANGELOG_URL, watchForUpdates } from './update';
 import type { ClipboardContent, MenuAction, Prefs, TermMeta } from '../shared/types';
 
 let win: BrowserWindow | null = null;
@@ -53,6 +54,7 @@ const DEFAULT_PREFS: Prefs = {
   tidyCopy: true,
   continueLists: true,
   boostPriority: true,
+  checkUpdates: true,
   coordination: { enabled: true, insights: true, gameRuns: true, editorBlocksBuilds: true, agentLocks: true, closeHung: true },
   showTokens: true,
   volume: 0.7,
@@ -441,6 +443,15 @@ ${OVERSEER_PROMPT}`);
   ipcMain.on('projects:set', (_event, paths: string[]) => writeJson('projects.json', paths));
 
   ipcMain.handle('app:version', () => app.getVersion());
+  let newer: { version: string; url: string } | null = null;
+  ipcMain.handle('app:newer', () => (prefs.checkUpdates ? newer : null));
+  watchForUpdates(
+    () => prefs.checkUpdates,
+    (version) => {
+      newer = { version, url: CHANGELOG_URL };
+      win?.webContents.send('app:newer', newer);
+    }
+  );
   ipcMain.handle('prefs:get', () => prefs);
   ipcMain.handle('prefs:set', (_event, next: Prefs) => {
     if (next.boostPriority && !prefs.boostPriority) applyPriority(next);

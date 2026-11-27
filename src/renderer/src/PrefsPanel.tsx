@@ -213,6 +213,16 @@ export function PrefsPanel({
                   Keep typing responsive under load (runs Claude above normal priority)
                 </label>
               </div>
+              <div className="pref-row">
+                <label className="pref-check">
+                  <input
+                    type="checkbox"
+                    checked={prefs.checkUpdates}
+                    onChange={(e) => onChange({ ...prefs, checkUpdates: e.target.checked })}
+                  />
+                  Tell me when a new version of Clod is on GitHub
+                </label>
+              </div>
             </section>
           )}
 

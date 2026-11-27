@@ -49,6 +49,8 @@ export type Prefs = {
   continueLists: boolean;
   /** Runs Claude and Clod above normal priority so typing keeps up while builds load the CPU. */
   boostPriority: boolean;
+  /** Look on GitHub for a newer tagged version. */
+  checkUpdates: boolean;
   /** Unreal build and perf coordination between sessions. */
   coordination: {
     enabled: boolean;
@@ -96,6 +98,9 @@ export type ClodApi = {
   setProjects: (paths: string[]) => void;
   getPrefs: () => Promise<Prefs>;
   version: () => Promise<string>;
+  /** A newer version than this build, if one has been found. */
+  newerVersion: () => Promise<{ version: string; url: string } | null>;
+  onNewerVersion: (cb: (p: { version: string; url: string }) => void) => () => void;
   setPrefs: (prefs: Prefs) => Promise<void>;
   readClipboard: () => Promise<ClipboardContent>;
   /** Shows the terminal's right-click menu; the chosen action comes back through onMenuAction. */

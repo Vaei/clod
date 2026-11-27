@@ -86,6 +86,7 @@ When two sessions start an Unreal build, the second waits until the first ends, 
 | --- | --- |
 | `npm run dev` | Runs Clod from source with hot reload |
 | `npm run package` | Builds `dist\win-unpacked\Clod.exe` |
+| `update.cmd` | With Clod closed: installs the newest build (a staged `dist-next`, or builds one), re-registers the menu and starts Clod |
 | `npm run menu:install` | Adds **Open with Clod** for folders, folder backgrounds and drives, and a Start menu shortcut |
 | `npm run menu:uninstall` | Removes it |
 | `npm run icon` | Regenerates `build\icon.ico` (needs Python with Pillow) |
@@ -97,6 +98,8 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
 ### 0.2.0 (2026-11-28)
+
+- The sidebar says when a newer version is tagged on GitHub.
 
 - Claude and Clod run above normal priority, so typing keeps up while builds load the CPU.
 - Shift+Enter continues numbered and bulleted lists.

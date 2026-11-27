@@ -25,6 +25,7 @@ type Props = {
   projects: string[];
   prefs: Prefs | null;
   background: Record<string, string>;
+  newer: { version: string; url: string } | null;
 };
 
 const rowState = (t: TermMeta) =>
@@ -255,6 +256,11 @@ export function Sidebar(props: Props): JSX.Element {
             </svg>
           </button>
         </div>
+        {props.newer && (
+          <a className="update-note" href={props.newer.url} target="_blank" rel="noreferrer" title="Open the changelog">
+            Clod {props.newer.version} is available
+          </a>
+        )}
         <div className="hints">ctrl+pgup/pgdn switch · ctrl+t new · ctrl+w close · f2 rename</div>
       </div>
     </aside>

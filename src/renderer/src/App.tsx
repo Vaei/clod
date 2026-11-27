@@ -38,6 +38,12 @@ export function App(): JSX.Element {
   const [prefsOpen, setPrefsOpen] = useState(false);
   // Sessions whose turn ended with work still running in the background, from Claude's status line.
   const [background, setBackground] = useState<Record<string, string>>({});
+  const [newer, setNewer] = useState<{ version: string; url: string } | null>(null);
+
+  useEffect(() => {
+    void api.newerVersion().then(setNewer);
+    return api.onNewerVersion(setNewer);
+  }, []);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
@@ -308,6 +314,7 @@ export function App(): JSX.Element {
         }
         prefs={prefs}
         background={background}
+        newer={prefs?.checkUpdates === false ? null : newer}
       />
       <main className="main">
         <header className="titlebar">

@@ -1116,3 +1116,15 @@ button {
 .status-row-background .row-meta {
   color: var(--dim);
 }
+
+.update-note {
+  display: block;
+  margin: 6px 3px 0;
+  font-size: 11.5px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.update-note:hover {
+  text-decoration: underline;
+}
