@@ -2,7 +2,7 @@
 
 A Windows app that runs your Claude Code sessions side by side. It adds **Open with Clod** to Explorer's right-click menu, shows which sessions need you, queues prompts between sessions, and keeps Unreal builds from colliding.
 
-<!-- TODO: screenshot of the sidebar with a working, a waiting and an idle session -->
+<img width="1400" height="880" alt="Clod_2026-11-28_09-43-21" src="https://github.com/user-attachments/assets/7fb74c0c-5b40-498e-b12a-c0543fc4f0ef" />
 
 ## Get it working
 
