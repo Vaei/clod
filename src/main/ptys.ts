@@ -68,6 +68,8 @@ type Term = TermMeta & {
   /** Transcript offset where the current unattended stretch began. */
   decisionsFrom?: number;
   reported?: boolean;
+  /** A new session that has not run a turn yet: prompts queued after it wait for its first turn. */
+  fresh: boolean;
 };
 
 type Options = {
@@ -186,7 +188,8 @@ export class PtyManager {
       lastHookAt: 0,
       role,
       restore,
-      draft
+      draft,
+      fresh: !sessionId
     };
     this.terms.set(id, term);
 
@@ -250,6 +253,7 @@ export class PtyManager {
         patch.status = 'working';
         patch.asking = false;
         patch.interrupted = false;
+        patch.fresh = false;
         patch.turnStartedAt = Date.now();
         patch.turnTokens = 0;
         patch.tokens = new TurnTokens(p.transcript_path ?? term.transcriptPath ?? '');
@@ -370,7 +374,7 @@ export class PtyManager {
 
   /**
    * Holds `prompt` for terminal `id` until `afterId` finishes a turn. Returns why it was refused, or null.
-   * If `afterId` is already done and not queued itself, the prompt goes out now.
+   * If `afterId` has finished a turn and is not queued itself, the prompt goes out now.
    */
   queuePrompt(id: string, afterId: string, prompt: string): string | null {
     const term = this.terms.get(id);
@@ -381,7 +385,7 @@ export class PtyManager {
     for (let t: Term | undefined = after; t?.queued; t = this.terms.get(t.queued.afterId)) {
       if (t.queued.afterId === id) return `${label(after)} is already waiting on this session.`;
     }
-    const ready = after.status !== 'working' && after.status !== 'starting' && !after.queued;
+    const ready = after.status !== 'working' && after.status !== 'starting' && !after.queued && !after.fresh;
     this.update(term, { queued: { afterId, prompt, ready }, draft: undefined });
     this.fireReady();
     return null;
