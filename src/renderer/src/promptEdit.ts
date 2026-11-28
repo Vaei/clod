@@ -62,10 +62,9 @@ export function deleteSelection(term: Terminal, send: (data: string) => void): b
   const range = term.getSelectionPosition();
   const rows = promptRows(term);
   if (!range || !rows) return false;
-  const buffer = term.buffer.active;
-  // getSelectionPosition is in viewport rows; the prompt rows are absolute buffer rows.
-  const start = offsetAt(rows, range.start.x, range.start.y + buffer.viewportY);
-  const end = offsetAt(rows, range.end.x, range.end.y + buffer.viewportY);
+  // Both are buffer rows counted from the top of the scrollback.
+  const start = offsetAt(rows, range.start.x, range.start.y);
+  const end = offsetAt(rows, range.end.x, range.end.y);
   if (start === null || end === null || end <= start) return false;
   deleteBefore(term, rows, end, end - start, send);
   term.clearSelection();
@@ -76,6 +75,7 @@ export function deleteSelection(term: Terminal, send: (data: string) => void): b
 export function clearInput(term: Terminal, send: (data: string) => void): void {
   const rows = promptRows(term);
   if (!rows) return;
-  const length = inputLength(rows);
-  if (length) deleteBefore(term, rows, length, length, send);
+  // Rows lose trailing spaces when read, so count generously: extra moves and deletes stop at the prompt's edges.
+  const length = inputLength(rows) + rows.length * 2;
+  send(RIGHT.repeat(length) + BACKSPACE.repeat(length));
 }
