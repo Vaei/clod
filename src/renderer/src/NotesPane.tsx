@@ -128,8 +128,11 @@ export function NotesPane({ notes, term, focus, onEdit }: Props): JSX.Element {
             <button
               key={n.id}
               className={`notes-tab${n.id === current?.id ? ' on' : ''}`}
-              title="Double-click to rename, right-click for more"
+              title="Double-click to rename, middle-click to delete, right-click for more"
               onClick={() => select(n.id)}
+              // Stops the middle button starting autoscroll.
+              onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+              onAuxClick={(e) => e.button === 1 && api.deleteNote(n.id)}
               onDoubleClick={() => setRenaming(n.id)}
               onContextMenu={(e) => {
                 e.preventDefault();

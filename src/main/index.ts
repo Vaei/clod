@@ -499,25 +499,30 @@ ${OVERSEER_PROMPT}`);
   ipcMain.on('notes:edit', (_event, { id, patch }: { id: string; patch: { title?: string; text?: string } }) => {
     store.edit(id, { ...(patch.text !== undefined ? { text: patch.text } : {}), ...(patch.title?.trim() ? { title: patch.title.trim() } : {}) });
   });
+  /** Deletes a notes tab, asking first when it has text. */
+  const removeNote = (id: string) => {
+    const note = store.get(id);
+    if (!note || !win) return;
+    if (note.text.trim()) {
+      const choice = dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        buttons: ['Delete', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Delete tab',
+        message: `Delete "${note.title}"?`,
+        detail: 'Its text cannot be recovered.'
+      });
+      if (choice !== 0) return;
+    }
+    store.remove(id);
+    notes.changed();
+  };
+  ipcMain.on('notes:delete', (_event, id: string) => removeNote(id));
   ipcMain.on('notes:menu', (_event, { id, owner }: { id: string; owner: string }) => {
     const note = store.get(id);
     if (!note || !win) return;
-    const remove = () => {
-      if (note.text.trim()) {
-        const choice = dialog.showMessageBoxSync(win!, {
-          type: 'warning',
-          buttons: ['Delete', 'Cancel'],
-          defaultId: 1,
-          cancelId: 1,
-          title: 'Delete tab',
-          message: `Delete "${note.title}"?`,
-          detail: 'Its text cannot be recovered.'
-        });
-        if (choice !== 0) return;
-      }
-      store.remove(id);
-      notes.changed();
-    };
+    const remove = () => removeNote(id);
     const move = (to: string | undefined) => () => {
       store.edit(id, { owner: to });
       notes.changed({ noteId: id, termId: '' });

@@ -125,6 +125,8 @@ export type ClodApi = {
   editNote: (id: string, patch: Partial<Pick<Note, 'title' | 'text'>>) => void;
   /** Move, delete and the other rare tab actions, as a native menu. */
   noteMenu: (id: string, owner: string) => void;
+  /** Deletes a tab, confirming first when it has text. */
+  deleteNote: (id: string) => void;
   onNotes: (cb: (change: NotesChange) => void) => () => void;
   onData: (cb: (p: { id: string; data: string }) => void) => () => void;
   onUpdate: (cb: (term: TermMeta) => void) => () => void;

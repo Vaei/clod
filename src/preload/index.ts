@@ -39,6 +39,7 @@ const api: ClodApi = {
   addNote: (owner, title) => ipcRenderer.invoke('notes:add', { owner, title }) as Promise<Note>,
   editNote: (id, patch) => ipcRenderer.send('notes:edit', { id, patch }),
   noteMenu: (id, owner) => ipcRenderer.send('notes:menu', { id, owner }),
+  deleteNote: (id) => ipcRenderer.send('notes:delete', id),
   onNotes: (cb) => subscribe('notes:changed', cb),
   onData: (cb) => subscribe('terminal:data', cb),
   onUpdate: (cb) => subscribe('terminal:update', cb),
