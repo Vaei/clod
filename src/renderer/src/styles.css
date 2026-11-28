@@ -513,22 +513,6 @@ button {
   background-clip: content-box;
 }
 
-.empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: #7b818d;
-  pointer-events: none;
-}
-
-.empty p {
-  margin: 0;
-  font-size: 12.5px;
-}
 .pinned-prompt {
   position: absolute;
   top: 0;
@@ -558,6 +542,22 @@ button {
   color: var(--faint);
 }
 
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #7b818d;
+  pointer-events: none;
+}
+
+.empty p {
+  margin: 0;
+  font-size: 12.5px;
+}
 
 .empty-mark {
   margin-bottom: 10px;
