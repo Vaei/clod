@@ -15,7 +15,7 @@ function defaultAfter(term: TermMeta, others: TermMeta[]): string {
 export function QueuePanel({ term, terms, onClose }: Props): JSX.Element {
   const others = terms.filter((t) => t.id !== term.id && t.status !== 'ended' && t.status !== 'exited');
   const [afterId, setAfterId] = useState(() => defaultAfter(term, others));
-  const [prompt, setPrompt] = useState(term.queued?.prompt ?? '');
+  const [prompt, setPrompt] = useState(term.queued?.prompt ?? term.draft ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -67,6 +67,18 @@ export function QueuePanel({ term, terms, onClose }: Props): JSX.Element {
             }}
           >
             Remove from queue
+          </button>
+        )}
+        {!term.queued && term.draft && (
+          <button
+            className="queue-button queue-remove"
+            title="Delete the prompt kept from the queue"
+            onClick={() => {
+              window.clod.discardDraft(term.id);
+              onClose();
+            }}
+          >
+            Discard
           </button>
         )}
         <span className="queue-hint">Ctrl+Enter to queue · Esc to cancel</span>

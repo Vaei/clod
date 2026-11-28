@@ -16,6 +16,8 @@ export type TermMeta = {
   turnStartedAt?: number;
   turnTokens?: number;
   queued?: Queued;
+  /** A prompt taken out of the queue, kept to queue again later. */
+  draft?: string;
   /** Claude decides instead of asking, writing "Decision:" lines for you to review. */
   unattended?: boolean;
   /** Decisions to show you: set when unattended is turned off or the session finishes. */
@@ -100,6 +102,7 @@ export type ClodApi = {
   reorder: (ids: string[]) => void;
   queuePrompt: (id: string, afterId: string, prompt: string) => Promise<string | null>;
   unqueue: (id: string) => void;
+  discardDraft: (id: string) => void;
   setUnattended: (id: string, on: boolean) => void;
   openOverseer: (projectPath: string) => Promise<TermMeta>;
   dismissReport: (id: string) => void;

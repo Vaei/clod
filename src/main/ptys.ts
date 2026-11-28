@@ -24,6 +24,8 @@ export type SavedSession = {
   sessionId: string;
   role?: 'overseer';
   state?: { status: TermMeta['status']; asking: boolean; error: boolean };
+  /** A queued prompt comes back as a draft: the session it waited on has a new id after a restart. */
+  draft?: string;
 };
 
 export type HookPayload = {
@@ -88,8 +90,8 @@ let counter = 0;
 
 function meta(t: Term): TermMeta {
   const { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens } = t;
-  const { queued, unattended, report, role, gate, interrupted } = t;
-  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, unattended, report, role, gate, interrupted };
+  const { queued, draft, unattended, report, role, gate, interrupted } = t;
+  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, draft, unattended, report, role, gate, interrupted };
 }
 
 const label = (t: TermMeta) => t.name || t.title || 'New session';
@@ -119,11 +121,12 @@ export class PtyManager {
         projectPath: t.projectPath,
         sessionId: t.sessionId!,
         role: t.role,
-        state: { status: t.status, asking: t.asking, error: Boolean(t.error) }
+        state: { status: t.status, asking: t.asking, error: Boolean(t.error) },
+        draft: t.queued?.prompt ?? t.draft
       }));
   }
 
-  open(dir: string, sessionId?: string, role?: 'overseer', restore?: SavedSession['state']): TermMeta {
+  open(dir: string, sessionId?: string, role?: 'overseer', restore?: SavedSession['state'], draft?: string): TermMeta {
     // One spelling per folder, so sessions group together whichever way the path arrived.
     const projectPath = path.resolve(dir);
     const wc = this.opts.webContents();
@@ -182,7 +185,8 @@ export class PtyManager {
       asking: false,
       lastHookAt: 0,
       role,
-      restore
+      restore,
+      draft
     };
     this.terms.set(id, term);
 
@@ -378,14 +382,19 @@ export class PtyManager {
       if (t.queued.afterId === id) return `${label(after)} is already waiting on this session.`;
     }
     const ready = after.status !== 'working' && after.status !== 'starting' && !after.queued;
-    this.update(term, { queued: { afterId, prompt, ready } });
+    this.update(term, { queued: { afterId, prompt, ready }, draft: undefined });
     this.fireReady();
     return null;
   }
 
   unqueue(id: string): void {
     const term = this.terms.get(id);
-    if (term?.queued) this.update(term, { queued: undefined });
+    if (term?.queued) this.update(term, { queued: undefined, draft: term.queued.prompt });
+  }
+
+  discardDraft(id: string): void {
+    const term = this.terms.get(id);
+    if (term?.draft) this.update(term, { draft: undefined });
   }
 
   /** Dependants of a session that just finished a turn, errored or closed. */

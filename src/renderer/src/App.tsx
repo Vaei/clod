@@ -408,6 +408,7 @@ export function App(): JSX.Element {
                   <path d="M2 3h8M2 6h8M2 9h5" stroke="currentColor" strokeWidth="1.4" fill="none" />
                 </svg>
                 {active.queued ? 'Queued' : 'Queue prompt'}
+                {!active.queued && active.draft && <span className="titlebar-dot" title="A prompt is kept, ready to queue again" />}
               </button>
             </>
           )}

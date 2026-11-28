@@ -89,7 +89,9 @@ function saveOpen(): void {
 function readOpen(): SavedSession[] {
   const list = readJson<unknown>('open.json', []);
   if (!Array.isArray(list)) return [];
-  return list.filter((e) => e && typeof e.projectPath === 'string' && typeof e.sessionId === 'string');
+  return list
+    .filter((e) => e && typeof e.projectPath === 'string' && typeof e.sessionId === 'string')
+    .map((e) => ({ ...e, draft: typeof e.draft === 'string' ? e.draft : undefined }));
 }
 
 /** Folders passed on the command line, as Explorer's "Open with Clod" does. */
@@ -218,7 +220,8 @@ function onTermChange(term: TermMeta, prev: TermMeta): void {
   if (noteOwner(term) !== noteOwner(prev) && notes.store.rekey(noteOwner(prev), noteOwner(term))) notes.changed();
   // A permission prompt pauses before the command runs, so only a turn that really ended lets go of its locks.
   if (prev.status === 'working' && term.status !== 'working' && !term.asking) gate.releaseToolHolds(term.id);
-  if (term.sessionId !== prev.sessionId || term.status !== prev.status) saveOpen();
+  const heldPrompt = (t: TermMeta) => t.queued?.prompt ?? t.draft;
+  if (term.sessionId !== prev.sessionId || term.status !== prev.status || heldPrompt(term) !== heldPrompt(prev)) saveOpen();
   if (term.status === 'waiting' && prev.status !== 'waiting' && win && !win.isFocused()) win.flashFrame(true);
 }
 
@@ -405,7 +408,7 @@ ${OVERSEER_PROMPT}`);
 
   ipcMain.handle('launch:take', () => {
     if (!restored) {
-      for (const e of readOpen()) if (fs.existsSync(e.projectPath)) ptys.open(e.projectPath, e.sessionId, e.role, e.state);
+      for (const e of readOpen()) if (fs.existsSync(e.projectPath)) ptys.open(e.projectPath, e.sessionId, e.role, e.state, e.draft);
     }
     rendererReady = true;
     restored = true;
@@ -442,6 +445,7 @@ ${OVERSEER_PROMPT}`);
     ptys.queuePrompt(id, afterId, prompt)
   );
   ipcMain.on('terminals:unqueue', (_event, { id }: { id: string }) => ptys.unqueue(id));
+  ipcMain.on('terminals:discard-draft', (_event, { id }: { id: string }) => ptys.discardDraft(id));
   ipcMain.on('terminals:unattended', (_event, { id, on }: { id: string; on: boolean }) => ptys.setUnattended(id, on));
   ipcMain.on('terminals:seen', (_event, { id }: { id: string }) => ptys.markSeen(id));
   ipcMain.on('terminals:dismiss-report', (_event, { id }: { id: string }) => ptys.dismissReport(id));
