@@ -18,7 +18,10 @@ text to copy or paste elsewhere: a post, message, email, issue, PR description, 
 later, a long command, or anything they asked you to open for them. Put only that text in the note, give the tab a
 short title, then mention it in one line. Use scope "session" for this session's work and "shared" for anything meant
 to outlive it or be used from another session, or wherever the user says. read_notes reads the user's tabs, e.g.
-when they say a prompt or text is in their notes or scratchpad.`;
+when they say a prompt or text is in their notes or scratchpad.
+
+When a message from another session arrives and needs nothing from you, end the turn without writing anything:
+no acknowledgement, no explanation of why you did not reply. Write only when you act on it or the user must know.`;
 
 export const OVERSEER_PROMPT = `You are the overseer for this project inside Clod, an app running several Claude Code sessions side by side.
 The user talks to you instead of to each session in this project. Use the clod tools to see what every session is doing,
