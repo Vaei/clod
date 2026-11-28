@@ -78,6 +78,15 @@ export type ClipboardContent = { text: string; image: boolean; files: string[] }
 
 export type OpenOptions = { projectPath: string; sessionId?: string };
 
+/** A tab in the notes pane. owner is the session key it belongs to; unset means shared by every session. */
+export type Note = { id: string; title: string; text: string; language?: string; owner?: string; updatedAt: number };
+
+/** reveal: a session wrote this note, so its pane may open on it. */
+export type NotesChange = { notes: Note[]; reveal?: { noteId: string; termId: string } };
+
+/** The key session notes are stored under: Claude's session id once known, so they follow /clear and a restart. */
+export const noteOwner = (t: Pick<TermMeta, 'id' | 'sessionId'>): string => t.sessionId ?? t.id;
+
 export type ClodApi = {
   listTerminals: () => Promise<TermMeta[]>;
   openTerminal: (opts: OpenOptions) => Promise<TermMeta>;
@@ -109,6 +118,14 @@ export type ClodApi = {
   terminalMenu: (id: string, hasSelection: boolean) => void;
   onMenuAction: (cb: (p: { id: string; action: MenuAction }) => void) => () => void;
   writeClipboard: (text: string) => void;
+  getNotes: () => Promise<Note[]>;
+  /** Creates a tab; owner unset makes it shared. */
+  addNote: (owner: string | undefined, title: string) => Promise<Note>;
+  /** Saves typed edits; not echoed back through onNotes. */
+  editNote: (id: string, patch: Partial<Pick<Note, 'title' | 'text'>>) => void;
+  /** Move, delete and the other rare tab actions, as a native menu. */
+  noteMenu: (id: string, owner: string) => void;
+  onNotes: (cb: (change: NotesChange) => void) => () => void;
   onData: (cb: (p: { id: string; data: string }) => void) => () => void;
   onUpdate: (cb: (term: TermMeta) => void) => () => void;
   onOpened: (cb: (term: TermMeta) => void) => () => void;

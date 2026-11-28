@@ -2,14 +2,23 @@ import type { Gate } from './gate';
 import type { UnrealWatch } from './unreal';
 import type { Tool } from './mcp';
 import type { PtyManager } from './ptys';
+import type { NotesStore } from './notes';
 import { recentActivity } from './sessions';
-import type { TermMeta } from '../shared/types';
+import { noteOwner, type TermMeta } from '../shared/types';
 
 /** Every session gets this, so a stuck Unreal process is dealt with instead of waiting on the user. */
 export const SESSION_PROMPT = `You are running inside Clod, which coordinates Unreal Engine work between several Claude sessions.
 If an Unreal Editor, -Cmd run or game process seems stuck or is in your way, call the clod unreal_processes tool:
 it shows which session owns each one and whether it is hung. Close a hung one, your own, or an unowned one in your
-project with stop_unreal_process, then carry on. Do not stop and wait for the user to close it.`;
+project with stop_unreal_process, then carry on. Do not stop and wait for the user to close it.
+
+Clod has a notes pane beside the terminal: tabbed text with markdown and code highlighting and a Copy all button.
+Use the clod write_note tool, not Notepad, a scratch file or a code block in your reply, whenever you give the user
+text to copy or paste elsewhere: a post, message, email, issue, PR description, a prompt for another session or for
+later, a long command, or anything they asked you to open for them. Put only that text in the note, give the tab a
+short title, then mention it in one line. Use scope "session" for this session's work and "shared" for anything meant
+to outlive it or be used from another session, or wherever the user says. read_notes reads the user's tabs, e.g.
+when they say a prompt or text is in their notes or scratchpad.`;
 
 export const OVERSEER_PROMPT = `You are the overseer for this project inside Clod, an app running several Claude Code sessions side by side.
 The user talks to you instead of to each session in this project. Use the clod tools to see what every session is doing,
@@ -159,17 +168,70 @@ function unrealTools(watch: UnrealWatch, termId: string, projectPath: string): T
   ];
 }
 
+/** reveal: the note a session just wrote, so the pane can open on it. */
+export type NotesAccess = { store: NotesStore; changed: (reveal?: { noteId: string; termId: string }) => void };
+
+function noteTools(notes: NotesAccess, self: TermMeta): Tool[] {
+  const scopeOf = (a: Record<string, unknown>) => (a.scope === 'shared' ? undefined : noteOwner(self));
+  const scopeProp = { type: 'string', enum: ['session', 'shared'], description: 'session (default): this session only. shared: every session, kept until the user deletes it.' };
+  return [
+    {
+      name: 'write_note',
+      description:
+        "Put text in a tab of Clod's notes pane, where the user can copy it with one click or paste it into a prompt. " +
+        'Use it for anything the user will copy or paste elsewhere. A tab with the same title in that scope is replaced, ' +
+        'or appended to with append: true; otherwise a new tab is made.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: str('Short tab title, e.g. "Reddit post" or "Next prompt"'),
+          text: str('The text, exactly as the user should copy it'),
+          scope: scopeProp,
+          language: str('Highlighting: markdown (default), or a language name such as json, cpp, python, bash'),
+          append: { type: 'boolean', description: 'Add to the end of an existing tab instead of replacing it' }
+        },
+        required: ['title', 'text']
+      },
+      run: (a) => {
+        const note = notes.store.write(scopeOf(a), String(a.title), String(a.text), Boolean(a.append), a.language ? String(a.language) : undefined);
+        notes.changed({ noteId: note.id, termId: self.id });
+        return `Wrote the "${note.title}" ${note.owner ? 'session' : 'shared'} tab in the notes pane.`;
+      }
+    },
+    {
+      name: 'read_notes',
+      description: "Read the user's notes pane. Without a title, lists the tabs in both scopes; with one, returns that tab's text.",
+      inputSchema: { type: 'object', properties: { title: str('Tab title to read'), scope: scopeProp } },
+      run: (a) => {
+        const session = notes.store.inScope(noteOwner(self));
+        const shared = notes.store.inScope(undefined);
+        if (a.title) {
+          const want = String(a.title).trim().toLowerCase();
+          const pool = a.scope === 'shared' ? shared : a.scope === 'session' ? session : [...session, ...shared];
+          const note = pool.find((n) => n.title.trim().toLowerCase() === want);
+          if (!note) throw new Error(`No tab titled "${String(a.title)}". Call read_notes without a title to list them.`);
+          return note.text || '(empty)';
+        }
+        const lines = (list: typeof shared) => list.map((n) => `- ${n.title} (${n.text.length} chars)`).join('\n') || '- none';
+        return `Session tabs:\n${lines(session)}\nShared tabs:\n${lines(shared)}`;
+      }
+    }
+  ];
+}
+
 export function toolsFor(
   termId: string,
   ptys: PtyManager,
   gate: Gate,
   watch: UnrealWatch,
   agentLocks: boolean,
-  open: (dir: string) => TermMeta
+  open: (dir: string) => TermMeta,
+  notes: NotesAccess
 ): Tool[] {
   const self = ptys.list().find((t) => t.id === termId);
   const overseer = self?.role === 'overseer';
   const locks = agentLocks || overseer ? lockTools(gate, termId) : [];
   const unreal = self ? unrealTools(watch, termId, self.projectPath) : [];
-  return overseer && self ? [...overseerTools(ptys, self, open), ...locks, ...unreal] : [...locks, ...unreal];
+  const notepad = self ? noteTools(notes, self) : [];
+  return overseer && self ? [...overseerTools(ptys, self, open), ...locks, ...unreal, ...notepad] : [...locks, ...unreal, ...notepad];
 }

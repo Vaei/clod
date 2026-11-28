@@ -450,6 +450,22 @@ button {
   color: var(--faint);
 }
 
+/* ---------- workspace: terminal and notes side by side ---------- */
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.workspace-term {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* ---------- terminal ---------- */
 
 .stage {
@@ -499,7 +515,7 @@ button {
 
 .empty {
   position: absolute;
-  inset: 38px 0 0;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -600,7 +616,7 @@ button {
 
 .queue-panel {
   position: absolute;
-  top: 38px;
+  top: 0;
   right: 12px;
   z-index: 5;
   width: min(560px, calc(100% - 24px));
@@ -1156,4 +1172,206 @@ button {
 
 .update-note:hover {
   text-decoration: underline;
+}
+
+/* ---------- notes ---------- */
+
+.titlebar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+body.resizing {
+  cursor: col-resize;
+}
+
+body.resizing * {
+  pointer-events: none;
+}
+
+.notes {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+
+.notes-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  z-index: 2;
+  cursor: col-resize;
+}
+
+.notes-head {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px 4px;
+}
+
+.segmented {
+  display: flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: #121317;
+}
+
+.segmented button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.segmented button:hover:not(:disabled) {
+  color: #e2e6ec;
+}
+
+.segmented button.on {
+  background: #2d323b;
+  color: #eef1f5;
+  font-weight: 600;
+}
+
+.segmented button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.seg-count {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.segmented button.on .seg-count {
+  color: var(--dim);
+}
+
+.notes-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.notes-tab {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.notes-tab:hover {
+  background: #22252b;
+  color: #e2e6ec;
+}
+
+.notes-tab.on {
+  background: #262a31;
+  color: #eef1f5;
+}
+
+.notes-rename {
+  width: 140px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.notes-add,
+.notes-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  color: var(--faint);
+}
+
+.notes-add:hover,
+.notes-more:hover {
+  background: #22252b;
+  color: #e2e6ec;
+}
+
+.notes-editor {
+  flex: 1;
+  min-height: 0;
+  background: var(--bg);
+  user-select: text;
+}
+
+.notes-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.notes-button {
+  padding: 5px 12px;
+  border-radius: 5px;
+  color: #b6bbc4;
+  font-size: 12px;
+}
+
+.notes-button:hover:not(:disabled) {
+  background: #262a31;
+  color: #e5e9ef;
+}
+
+.notes-primary {
+  min-width: 76px;
+  background: #2d323b;
+  color: #eef1f5;
+  font-weight: 600;
+}
+
+.notes-primary:hover:not(:disabled) {
+  background: #383e48;
+}
+
+.notes-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.notes-more {
+  margin-left: auto;
+}
+
+.notes-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 24px;
+  text-align: center;
+  color: #7b818d;
+}
+
+.notes-empty p {
+  margin: 0;
+  font-size: 12.5px;
 }

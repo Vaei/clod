@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ClipboardContent, ClodApi, OpenOptions, Prefs, TermMeta } from '../shared/types';
+import type { ClipboardContent, ClodApi, Note, OpenOptions, Prefs, TermMeta } from '../shared/types';
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
   const handler = (_event: unknown, payload: T) => cb(payload);
@@ -35,6 +35,11 @@ const api: ClodApi = {
   terminalMenu: (id, hasSelection) => ipcRenderer.send('terminal:menu', { id, hasSelection }),
   onMenuAction: (cb) => subscribe('terminal:menu-action', cb),
   writeClipboard: (text) => ipcRenderer.send('clipboard:write', text),
+  getNotes: () => ipcRenderer.invoke('notes:get') as Promise<Note[]>,
+  addNote: (owner, title) => ipcRenderer.invoke('notes:add', { owner, title }) as Promise<Note>,
+  editNote: (id, patch) => ipcRenderer.send('notes:edit', { id, patch }),
+  noteMenu: (id, owner) => ipcRenderer.send('notes:menu', { id, owner }),
+  onNotes: (cb) => subscribe('notes:changed', cb),
   onData: (cb) => subscribe('terminal:data', cb),
   onUpdate: (cb) => subscribe('terminal:update', cb),
   onOpened: (cb) => subscribe('terminal:opened', cb)

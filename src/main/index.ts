@@ -6,16 +6,18 @@ import crypto from 'node:crypto';
 import { Gate } from './gate';
 import { boostClaude, boostSelf } from './priority';
 import { handleMcp } from './mcp';
+import { NotesStore } from './notes';
 import { PtyManager, type HookPayload, type SavedSession } from './ptys';
-import { OVERSEER_PROMPT, SESSION_PROMPT, toolsFor } from './tools';
+import { OVERSEER_PROMPT, SESSION_PROMPT, toolsFor, type NotesAccess } from './tools';
 import { UnrealWatch } from './unreal';
 import { CHANGELOG_URL, watchForUpdates } from './update';
-import type { ClipboardContent, MenuAction, Prefs, TermMeta } from '../shared/types';
+import { noteOwner, type ClipboardContent, type MenuAction, type Prefs, type TermMeta } from '../shared/types';
 
 let win: BrowserWindow | null = null;
 let ptys: PtyManager;
 let gate: Gate;
 let watch: UnrealWatch;
+let notes: NotesAccess;
 const mcpToken = crypto.randomBytes(16).toString('hex');
 let serverPort = 0;
 let rendererReady = false;
@@ -136,7 +138,7 @@ function startServer(): Promise<number> {
       if (mcp) {
         if (req.headers.authorization !== `Bearer ${mcpToken}`) return void res.writeHead(401).end();
         if (req.method !== 'POST') return void res.writeHead(405).end();
-        handleMcp(req, res, body, toolsFor(mcp[1], ptys, gate, watch, prefs.coordination.agentLocks, (dir) => openAndShow(dir)));
+        handleMcp(req, res, body, toolsFor(mcp[1], ptys, gate, watch, prefs.coordination.agentLocks, (dir) => openAndShow(dir), notes));
         return;
       }
       let reply: unknown = null;
@@ -213,6 +215,7 @@ function applyPriority(p: Prefs): void {
 }
 
 function onTermChange(term: TermMeta, prev: TermMeta): void {
+  if (noteOwner(term) !== noteOwner(prev) && notes.store.rekey(noteOwner(prev), noteOwner(term))) notes.changed();
   // A permission prompt pauses before the command runs, so only a turn that really ended lets go of its locks.
   if (prev.status === 'working' && term.status !== 'working' && !term.asking) gate.releaseToolHolds(term.id);
   if (term.sessionId !== prev.sessionId || term.status !== prev.status) saveOpen();
@@ -322,6 +325,12 @@ async function start(): Promise<void> {
   Menu.setApplicationMenu(null);
   Object.assign(names, readJson<Record<string, string>>('names.json', {}));
   prefs = loadPrefs();
+
+  const store = new NotesStore(dataFile('notes.json'));
+  notes = {
+    store,
+    changed: (reveal) => win?.webContents.send('notes:changed', { notes: store.list(), reveal })
+  };
 
   serverPort = await startServer();
   fs.writeFileSync(dataFile('session-prompt.md'), SESSION_PROMPT);
@@ -480,6 +489,48 @@ ${OVERSEER_PROMPT}`);
     ]).popup({ window: win });
   });
 
+  ipcMain.handle('notes:get', () => store.list());
+  ipcMain.handle('notes:add', (_event, { owner, title }: { owner?: string; title: string }) => {
+    const note = store.add(owner, title);
+    notes.changed();
+    return note;
+  });
+  // Typed edits are not sent back: the editor already has them, and an echo could undo newer keystrokes.
+  ipcMain.on('notes:edit', (_event, { id, patch }: { id: string; patch: { title?: string; text?: string } }) => {
+    store.edit(id, { ...(patch.text !== undefined ? { text: patch.text } : {}), ...(patch.title?.trim() ? { title: patch.title.trim() } : {}) });
+  });
+  ipcMain.on('notes:menu', (_event, { id, owner }: { id: string; owner: string }) => {
+    const note = store.get(id);
+    if (!note || !win) return;
+    const remove = () => {
+      if (note.text.trim()) {
+        const choice = dialog.showMessageBoxSync(win!, {
+          type: 'warning',
+          buttons: ['Delete', 'Cancel'],
+          defaultId: 1,
+          cancelId: 1,
+          title: 'Delete tab',
+          message: `Delete "${note.title}"?`,
+          detail: 'Its text cannot be recovered.'
+        });
+        if (choice !== 0) return;
+      }
+      store.remove(id);
+      notes.changed();
+    };
+    const move = (to: string | undefined) => () => {
+      store.edit(id, { owner: to });
+      notes.changed({ noteId: id, termId: '' });
+    };
+    Menu.buildFromTemplate([
+      note.owner
+        ? { label: 'Move to shared', click: move(undefined) }
+        : { label: 'Move to this session', enabled: Boolean(owner), click: move(owner) },
+      { type: 'separator' },
+      { label: 'Delete tab', click: remove }
+    ]).popup({ window: win });
+  });
+
   ipcMain.handle('clipboard:read', readClipboard);
   ipcMain.on('clipboard:write', (_event, text: string) => clipboard.writeText(text));
 
@@ -490,6 +541,7 @@ ${OVERSEER_PROMPT}`);
 
 app.on('before-quit', () => {
   saveOpen();
+  notes?.store.flush();
   quitting = true;
   ptys?.killAll();
 });

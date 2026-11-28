@@ -4,11 +4,12 @@ import { TurnDetail } from './Elapsed';
 import { FirstRun, PrefsPanel } from './PrefsPanel';
 import { DecisionReport } from './DecisionReport';
 import { QueuePanel } from './QueuePanel';
+import { NotesPane } from './NotesPane';
 import { useAttention } from './attention';
 import { soundFor } from './sounds';
 import { StatusGlyph } from './StatusGlyph';
 import { screenBackground, TerminalStage } from './TerminalStage';
-import { label, needsYou, statusText, type Prefs, type TermMeta } from './types';
+import { label, needsYou, statusText, type Note, type Prefs, type TermMeta } from './types';
 
 const api = window.clod;
 
@@ -39,6 +40,45 @@ export function App(): JSX.Element {
   // Sessions whose turn ended with work still running in the background, from Claude's status line.
   const [background, setBackground] = useState<Record<string, string>>({});
   const [newer, setNewer] = useState<{ version: string; url: string } | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [notesOpen, setNotesOpen] = useState(() => localStorage.getItem('clod:notesOpen') === '1');
+  // A background session wrote a note the pane did not open for.
+  const [notesFresh, setNotesFresh] = useState(false);
+  const [noteFocus, setNoteFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    void api.getNotes().then(setNotes);
+    return api.onNotes(({ notes: list, reveal }) => {
+      setNotes(list);
+      if (!reveal) return;
+      if (reveal.termId && reveal.termId !== activeIdRef.current) {
+        setNotesFresh(true);
+        return;
+      }
+      setNotesOpen(true);
+      setNoteFocus({ id: reveal.noteId, nonce: Date.now() });
+    });
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('clod:notesOpen', notesOpen ? '1' : '0');
+    if (notesOpen) setNotesFresh(false);
+  }, [notesOpen]);
+
+  const editNote = useCallback((id: string, patch: Partial<Pick<Note, 'title' | 'text'>>) => {
+    setNotes((list) => list.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+    api.editNote(id, patch);
+  }, []);
+
+  const notesOpenRef = useRef(notesOpen);
+  notesOpenRef.current = notesOpen;
+  const toggleNotes = useCallback(() => {
+    const open = !notesOpenRef.current;
+    setNotesOpen(open);
+    const target = open ? '.notes .cm-content' : '.term-slot.active textarea';
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(target)?.focus());
+  }, []);
 
   useEffect(() => {
     void api.newerVersion().then(setNewer);
@@ -56,6 +96,7 @@ export function App(): JSX.Element {
 
   const termsRef = useRef(terms);
   termsRef.current = terms;
+  activeIdRef.current = activeId;
 
   const adopt = useCallback((term: TermMeta) => {
     setTerms((prev) => insertGrouped(prev, term));
@@ -233,8 +274,14 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleNotes();
+        return;
+      }
       // Text fields keep their own keys; Ctrl+W there should not close a session.
-      const field = (e.target as HTMLElement).closest?.('input, textarea, select');
+      const field = (e.target as HTMLElement).closest?.('input, textarea, select, .cm-editor');
       if (field && !field.classList.contains('xterm-helper-textarea')) return;
       if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
         if (!activeId) return;
@@ -263,7 +310,7 @@ export function App(): JSX.Element {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [activeId, close, cycle, openNew]);
+  }, [activeId, close, cycle, openNew, toggleNotes]);
 
   const active = terms.find((t) => t.id === activeId) ?? null;
 
@@ -364,30 +411,46 @@ export function App(): JSX.Element {
               </button>
             </>
           )}
+          <button
+            className={`titlebar-button${notesOpen ? ' on' : ''}`}
+            title="Notes: text to copy, and prompts for later (Ctrl+Shift+N)"
+            onClick={toggleNotes}
+          >
+            <svg viewBox="0 0 12 12" width="11" height="11">
+              <path d="M2.5 1.5h5l2 2v7h-7zM4.5 6h3M4.5 8.5h3" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinejoin="round" />
+            </svg>
+            Notes
+            {notesFresh && <span className="titlebar-dot" />}
+          </button>
         </header>
-        {active && queueOpen && (
-          <QueuePanel
-            key={active.id}
-            term={active}
-            terms={terms}
-            onClose={() => {
-              setQueueOpen(false);
-              requestAnimationFrame(() => document.querySelector<HTMLElement>('.term-slot.active textarea')?.focus());
-            }}
-          />
-        )}
-        <TerminalStage terms={terms} activeId={activeId} copyOnSelect={prefs?.copyOnSelect !== false}
-          listContinuation={prefs?.continueLists !== false}
-          tidy={prefs?.tidyCopy !== false}
-          pinPrompt={prefs?.pinPrompt !== false}
-        />
-        {terms.length === 0 && (
-          <div className="empty">
-            <div className="empty-mark">://</div>
-            <p>No sessions open.</p>
-            <p className="empty-dim">Add a project on the left. Use /resume inside Claude to pick up an earlier session.</p>
+        <div className="workspace">
+          <div className="workspace-term">
+            {active && queueOpen && (
+              <QueuePanel
+                key={active.id}
+                term={active}
+                terms={terms}
+                onClose={() => {
+                  setQueueOpen(false);
+                  requestAnimationFrame(() => document.querySelector<HTMLElement>('.term-slot.active textarea')?.focus());
+                }}
+              />
+            )}
+            <TerminalStage terms={terms} activeId={activeId} copyOnSelect={prefs?.copyOnSelect !== false}
+              listContinuation={prefs?.continueLists !== false}
+              tidy={prefs?.tidyCopy !== false}
+              pinPrompt={prefs?.pinPrompt !== false}
+            />
+            {terms.length === 0 && (
+              <div className="empty">
+                <div className="empty-mark">://</div>
+                <p>No sessions open.</p>
+                <p className="empty-dim">Add a project on the left. Use /resume inside Claude to pick up an earlier session.</p>
+              </div>
+            )}
           </div>
-        )}
+          {notesOpen && <NotesPane notes={notes} term={active} focus={noteFocus} onEdit={editNote} />}
+        </div>
       </main>
       {attention.overlay}
       {active?.report && <DecisionReport term={active} onClose={() => api.dismissReport(active.id)} />}

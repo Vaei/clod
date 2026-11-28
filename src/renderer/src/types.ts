@@ -1,6 +1,7 @@
-import type { PermissionMode, Prefs, SoundEvent, Status, TermMeta } from '../../shared/types';
+import type { Note, PermissionMode, Prefs, SoundEvent, Status, TermMeta } from '../../shared/types';
 
-export type { PermissionMode, Prefs, SoundEvent, Status, TermMeta };
+export { noteOwner } from '../../shared/types';
+export type { Note, PermissionMode, Prefs, SoundEvent, Status, TermMeta };
 
 declare global {
   interface Window {
