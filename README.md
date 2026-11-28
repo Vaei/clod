@@ -99,6 +99,14 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.4.0 (2026-11-29)
+
+- Sessions reopened at launch come back again if Clod is closed before they finish starting.
+- A prompt removed from the queue stays in the Queue prompt box, across restarts, until you send or discard it. A queued prompt that was waiting at quit comes back the same way.
+- A prompt queued after a new session waits for that session's first turn.
+- Middle-click a notes tab to delete it.
+- Sessions stay silent on messages from other sessions that need nothing from them.
+
 ### 0.3.0 (2026-11-28)
 
 - A notes pane beside the terminal holds shared and per-session tabs, with Copy all and Paste into prompt. Sessions write text for you to copy there.
