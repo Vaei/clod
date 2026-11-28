@@ -10,6 +10,12 @@ if not errorlevel 1 (
   exit /b 1
 )
 
+node scripts\staged-fresh.cjs
+if errorlevel 1 if exist dist-next (
+  echo The staged build is older than the source; discarding it.
+  rmdir /s /q dist-next
+)
+
 if exist "dist-next\win-unpacked\Clod.exe" (
   echo Installing the staged build...
   if exist dist rmdir /s /q dist

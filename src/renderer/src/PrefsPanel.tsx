@@ -207,6 +207,16 @@ export function PrefsPanel({
                 <label className="pref-check">
                   <input
                     type="checkbox"
+                    checked={prefs.pinPrompt}
+                    onChange={(e) => onChange({ ...prefs, pinPrompt: e.target.checked })}
+                  />
+                  Pin the prompt you are reading the reply to at the top of the terminal
+                </label>
+              </div>
+              <div className="pref-row">
+                <label className="pref-check">
+                  <input
+                    type="checkbox"
                     checked={prefs.boostPriority}
                     onChange={(e) => onChange({ ...prefs, boostPriority: e.target.checked })}
                   />

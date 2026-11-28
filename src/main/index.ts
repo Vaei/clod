@@ -55,6 +55,7 @@ const DEFAULT_PREFS: Prefs = {
   continueLists: true,
   boostPriority: true,
   checkUpdates: true,
+  pinPrompt: true,
   coordination: { enabled: true, insights: true, gameRuns: true, editorBlocksBuilds: true, agentLocks: true, closeHung: true },
   showTokens: true,
   volume: 0.7,

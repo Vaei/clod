@@ -379,6 +379,7 @@ export function App(): JSX.Element {
         <TerminalStage terms={terms} activeId={activeId} copyOnSelect={prefs?.copyOnSelect !== false}
           listContinuation={prefs?.continueLists !== false}
           tidy={prefs?.tidyCopy !== false}
+          pinPrompt={prefs?.pinPrompt !== false}
         />
         {terms.length === 0 && (
           <div className="empty">

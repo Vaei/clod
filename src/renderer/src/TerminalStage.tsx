@@ -132,12 +132,61 @@ function newLine(term: Terminal, id: string): void {
   api.input(id, `\x1b\r${indent}${next}${gap}`);
 }
 
+const SENT_PROMPT = /^[❯›>]\s\S/;
+const RULE = /^\s*─{8,}/;
+
+const rowText = (term: Terminal, y: number) => term.buffer.active.getLine(y)?.translateToString(true) ?? '';
+
+/** Whether a prompt you sent starts on row `y`. The live prompt box sits under a rule; sent ones do not. */
+function isSentPrompt(term: Terminal, y: number): boolean {
+  return SENT_PROMPT.test(rowText(term, y)) && !RULE.test(rowText(term, y - 1));
+}
+
+function sentPrompts(term: Terminal): number[] {
+  const rows: number[] = [];
+  for (let y = 0; y < term.buffer.active.length; y++) if (isSentPrompt(term, y)) rows.push(y);
+  return rows;
+}
+
+type Pinned = { y: number; text: string };
+
+/** The sent prompt whose reply fills the top of the view, when the prompt itself has scrolled off. */
+function pinnedPrompt(term: Terminal): Pinned | null {
+  const top = term.buffer.active.viewportY;
+  for (let y = top; y >= 0; y--) {
+    if (!isSentPrompt(term, y)) continue;
+    // A prompt on the top row is already in view; the bar would only cover it.
+    return y === top ? null : { y, text: rowText(term, y).replace(PROMPT_PREFIX, '').trim() };
+  }
+  return null;
+}
+
+/** Scrolls to the sent prompt above or below the view's top row; past the last one is the bottom. */
+function jumpPrompt(term: Terminal, up: boolean): void {
+  const { viewportY, baseY } = term.buffer.active;
+  const rows = sentPrompts(term);
+  if (up) {
+    const target = rows.filter((y) => y < viewportY).pop();
+    if (target !== undefined) term.scrollToLine(target);
+    return;
+  }
+  const target = rows.find((y) => y > viewportY && y < baseY);
+  if (target !== undefined) term.scrollToLine(target);
+  else term.scrollToBottom();
+}
+
 /**
+ * Alt+PageUp/PageDown step through the prompts you sent, then the bottom.
  * Ctrl+C copies when text is selected and interrupts otherwise. Ctrl+V and Shift+Insert paste text, images and
  * copied files. Ctrl+Shift+C/V always copy/paste. Shift+Enter adds a line to Claude's prompt.
  */
 function terminalKey(term: Terminal, id: string, e: KeyboardEvent): boolean {
   const send = (data: string) => api.input(id, data);
+  if ((e.key === 'PageUp' || e.key === 'PageDown') && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+    if (e.type === 'keydown') jumpPrompt(term, e.key === 'PageUp');
+    e.preventDefault();
+    return false;
+  }
   if (e.key === 'Backspace' && e.ctrlKey && e.shiftKey && !e.altKey) {
     if (e.type === 'keydown') clearInput(term, send);
     e.preventDefault();
@@ -185,12 +234,14 @@ type StageProps = {
   copyOnSelect: boolean;
   listContinuation: boolean;
   tidy: boolean;
+  pinPrompt: boolean;
 };
 
-export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation, tidy }: StageProps): JSX.Element {
+export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation, tidy, pinPrompt }: StageProps): JSX.Element {
   continueLists = listContinuation;
   tidyCopies = tidy;
   const [copied, setCopied] = useState(0);
+  const [pinned, setPinned] = useState<Pinned | null>(null);
 
   useEffect(() => {
     const onCopied = () => setCopied((n) => n + 1);
@@ -353,8 +404,44 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
     };
   }, [activeId]);
 
+  useEffect(() => {
+    setPinned(null);
+    const term = activeId ? mapRef.current.get(activeId)?.term : undefined;
+    if (!term || !pinPrompt) return;
+    let frame = 0;
+    const update = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const next = pinnedPrompt(term);
+        setPinned((prev) => (prev?.y === next?.y && prev?.text === next?.text ? prev : next));
+      });
+    };
+    update();
+    const scroll = term.onScroll(update);
+    const write = term.onWriteParsed(update);
+    return () => {
+      scroll.dispose();
+      write.dispose();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [activeId, pinPrompt, terms]);
+
+  const jumpToPinned = () => {
+    const term = activeId ? mapRef.current.get(activeId)?.term : undefined;
+    if (!term || !pinned) return;
+    term.scrollToLine(pinned.y);
+    term.focus();
+  };
+
   return (
     <div className="stage" ref={hostRef}>
+      {pinned && (
+        <button type="button" className="pinned-prompt" title="Scroll to this prompt (Alt+PageUp)" onClick={jumpToPinned}>
+          <span className="pinned-mark">❯</span>
+          {pinned.text}
+        </button>
+      )}
       {copied > 0 && (
         <div key={copied} className="copy-toast" role="status">
           Copied

@@ -47,6 +47,8 @@ export type Prefs = {
   tidyCopy: boolean;
   /** Shift+Enter after a numbered or bulleted line starts the next item. */
   continueLists: boolean;
+  /** The prompt whose reply is in view stays pinned at the top of the terminal. */
+  pinPrompt: boolean;
   /** Runs Claude and Clod above normal priority so typing keeps up while builds load the CPU. */
   boostPriority: boolean;
   /** Look on GitHub for a newer tagged version. */

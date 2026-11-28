@@ -513,6 +513,35 @@ button {
   margin: 0;
   font-size: 12.5px;
 }
+.pinned-prompt {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 16px;
+  z-index: 2;
+  display: block;
+  padding: 5px 12px 5px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-hi);
+  color: var(--dim);
+  font: 13px "Cascadia Mono", Consolas, "Courier New", monospace;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.pinned-prompt:hover {
+  color: var(--text);
+}
+
+.pinned-mark {
+  margin-right: 1ch;
+  color: var(--faint);
+}
+
 
 .empty-mark {
   margin-bottom: 10px;
