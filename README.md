@@ -61,6 +61,8 @@ You need Windows, [Git for Windows](https://git-scm.com/download/win) installed 
 | Delete selected prompt text | Select it with the mouse, then Delete or Backspace |
 | Clear what you've typed | Ctrl+Shift+Backspace |
 | New line in Claude's prompt | Shift+Enter. After a `1.`, `-`, `*` or `•` item it starts the next item; on an empty item it ends the list |
+| Jump between the prompts you sent | Alt+PgUp and Alt+PgDn. The prompt whose reply you're reading stays pinned at the top; click it to scroll back to it |
+| Keep text to copy, or prompts for later | **Notes** in the title bar, or Ctrl+Shift+N. **Shared** tabs are seen by every session and kept until you delete them; the others belong to the session. Sessions put text you'll paste elsewhere here with `write_note` |
 | Run a prompt after another session finishes | **Queue prompt** in the title bar, pick the session to wait for, Ctrl+Enter |
 | Let Claude decide instead of asking | **Unattended** in the title bar. Its decisions are listed when you turn it off or it finishes |
 | Direct a project's sessions from one place | The eye on the project header opens its overseer. Ask it what each session in that project is doing, or to send or queue prompts |
@@ -91,16 +93,22 @@ When two sessions start an Unreal build, the second waits until the first ends, 
 | `npm run menu:uninstall` | Removes it |
 | `npm run icon` | Regenerates `build\icon.ico` (needs Python with Pillow) |
 
-Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to reopen), `names.json` (your session names) and `claude-hooks.json` (the hooks passed to Claude with `--settings`). Set `CLOD_USER_DATA` to a folder to run a second copy with its own state.
+Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to reopen), `names.json` (your session names), `notes.json` (notes pane tabs) and `claude-hooks.json` (the hooks passed to Claude with `--settings`). Set `CLOD_USER_DATA` to a folder to run a second copy with its own state.
 
 ## Changelog
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.3.0 (2026-11-28)
+
+- A notes pane beside the terminal holds shared and per-session tabs, with Copy all and Paste into prompt. Sessions write text for you to copy there.
+- Alt+PgUp and Alt+PgDn jump between the prompts you sent, and the prompt you're reading the reply to stays pinned at the top.
+- `update.cmd` rebuilds a staged update that is older than the source.
+- Deleting a prompt selection, and clearing a prompt with trailing spaces, remove the right text.
+
 ### 0.2.0 (2026-11-28)
 
 - The sidebar says when a newer version is tagged on GitHub.
-
 - Claude and Clod run above normal priority, so typing keeps up while builds load the CPU.
 - Shift+Enter continues numbered and bulleted lists.
 - Sessions that ended a turn with a shell or agent still running show "Waiting on" instead of idle.
