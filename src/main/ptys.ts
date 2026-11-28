@@ -117,7 +117,8 @@ export class PtyManager {
   /** Terminals worth reopening next launch: Claude still running with a transcript on disk. */
   resumable(exists: (file: string) => boolean): SavedSession[] {
     return [...this.terms.values()]
-      .filter((t) => t.sessionId && t.transcriptPath && exists(t.transcriptPath))
+      // A resumed session has no transcript path until its first hook, which can take seconds.
+      .filter((t) => t.sessionId && (t.transcriptPath ? exists(t.transcriptPath) : !t.fresh))
       .filter((t) => t.status !== 'ended' && t.status !== 'exited')
       .map((t) => ({
         projectPath: t.projectPath,
