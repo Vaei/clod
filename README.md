@@ -99,6 +99,11 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.5.0 (2026-11-29)
+
+- Ctrl+click a file path in the terminal to open it in its default app. Executables and scripts are shown in Explorer instead.
+- Confirmations appear in Clod's own dialog instead of native message boxes.
+
 ### 0.4.0 (2026-11-29)
 
 - Sessions reopened at launch come back again if Clod is closed before they finish starting.
