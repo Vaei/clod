@@ -3,6 +3,7 @@ import { RenameField, Sidebar } from './Sidebar';
 import { TurnDetail } from './Elapsed';
 import { FirstRun, PrefsPanel } from './PrefsPanel';
 import { DecisionReport } from './DecisionReport';
+import { useConfirm } from './ConfirmDialog';
 import { QueuePanel } from './QueuePanel';
 import { NotesPane } from './NotesPane';
 import { useAttention } from './attention';
@@ -109,6 +110,7 @@ export function App(): JSX.Element {
   }, []);
 
   const attention = useAttention(terms, activeId, prefs);
+  const { ask, dialog: confirmDialog } = useConfirm();
   const attentionRef = useRef(attention.onEvent);
   attentionRef.current = attention.onEvent;
 
@@ -259,17 +261,22 @@ export function App(): JSX.Element {
   );
 
   const closeProject = useCallback(
-    (project: string) => {
+    async (project: string) => {
       const sessions = termsRef.current.filter((t) => same(t.projectPath, project));
       const busy = sessions.filter((t) => t.status === 'working').length;
       if (sessions.length) {
-        const note = busy ? ` ${busy} ${busy === 1 ? 'is' : 'are'} still working.` : '';
-        if (!window.confirm(`Close ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} in this project?${note}`)) return;
+        const ok = await ask({
+          title: `Close ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} in this project?`,
+          detail: busy ? `${busy} ${busy === 1 ? 'is' : 'are'} still working.` : undefined,
+          confirm: 'Close',
+          danger: busy > 0
+        });
+        if (!ok) return;
         for (const t of sessions) close(t.id);
       }
       saveProjects((projectsRef.current ?? []).filter((p) => !same(p, project)));
     },
-    [close, saveProjects]
+    [ask, close, saveProjects]
   );
 
   useEffect(() => {
@@ -343,7 +350,7 @@ export function App(): JSX.Element {
         onRename={rename}
         onMoveTerm={moveTerm}
         onMoveGroup={moveGroup}
-        onCloseProject={closeProject}
+        onCloseProject={(p) => void closeProject(p)}
         projects={projects ?? []}
         onAdd={() => void openNew()}
         onPrefs={() => setPrefsOpen(true)}
@@ -454,6 +461,7 @@ export function App(): JSX.Element {
         </div>
       </main>
       {attention.overlay}
+      {confirmDialog}
       {active?.report && <DecisionReport term={active} onClose={() => api.dismissReport(active.id)} />}
       {prefs && !prefs.permissionMode && (
         <FirstRun

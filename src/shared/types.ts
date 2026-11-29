@@ -89,6 +89,14 @@ export type NotesChange = { notes: Note[]; reveal?: { noteId: string; termId: st
 /** The key session notes are stored under: Claude's session id once known, so they follow /clear and a restart. */
 export const noteOwner = (t: Pick<TermMeta, 'id' | 'sessionId'>): string => t.sessionId ?? t.id;
 
+export type ConfirmRequest = {
+  title: string;
+  detail?: string;
+  /** Label of the confirming button. */
+  confirm: string;
+  danger?: boolean;
+};
+
 export type ClodApi = {
   listTerminals: () => Promise<TermMeta[]>;
   openTerminal: (opts: OpenOptions) => Promise<TermMeta>;
@@ -134,6 +142,9 @@ export type ClodApi = {
   /** Deletes a tab, confirming first when it has text. */
   deleteNote: (id: string) => void;
   onNotes: (cb: (change: NotesChange) => void) => () => void;
+  /** A question from the main process, shown in Clod's own dialog and answered through answerConfirm. */
+  onConfirm: (cb: (req: ConfirmRequest & { id: number }) => void) => () => void;
+  answerConfirm: (id: number, ok: boolean) => void;
   onData: (cb: (p: { id: string; data: string }) => void) => () => void;
   onUpdate: (cb: (term: TermMeta) => void) => () => void;
   onOpened: (cb: (term: TermMeta) => void) => () => void;

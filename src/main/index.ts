@@ -12,7 +12,7 @@ import { PtyManager, type HookPayload, type SavedSession } from './ptys';
 import { OVERSEER_PROMPT, SESSION_PROMPT, toolsFor, type NotesAccess } from './tools';
 import { UnrealWatch } from './unreal';
 import { CHANGELOG_URL, watchForUpdates } from './update';
-import { noteOwner, type ClipboardContent, type MenuAction, type Prefs, type TermMeta } from '../shared/types';
+import { noteOwner, type ClipboardContent, type ConfirmRequest, type MenuAction, type Prefs, type TermMeta } from '../shared/types';
 
 let win: BrowserWindow | null = null;
 let ptys: PtyManager;
@@ -36,6 +36,21 @@ function readJson<T>(name: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+const confirmWaiting = new Map<number, (ok: boolean) => void>();
+let confirmSeq = 0;
+
+/** Asks in Clod's own dialog, or a native one while the renderer cannot answer. */
+function confirm(req: ConfirmRequest): Promise<boolean> {
+  if (!win) return Promise.resolve(false);
+  if (!rendererReady) {
+    const choice = dialog.showMessageBoxSync(win, { type: 'warning', buttons: [req.confirm, 'Cancel'], defaultId: 1, cancelId: 1, message: req.title, detail: req.detail });
+    return Promise.resolve(choice === 0);
+  }
+  const id = ++confirmSeq;
+  win.webContents.send('confirm:ask', { ...req, id });
+  return new Promise((resolve) => confirmWaiting.set(id, resolve));
 }
 
 function writeJson(name: string, value: unknown): void {
@@ -253,17 +268,17 @@ function createWindow(): void {
     if (!win || quitConfirmed) return;
     const busy = ptys.list().filter((t) => t.status === 'working').length;
     if (!busy) return;
-    const choice = dialog.showMessageBoxSync(win, {
-      type: 'warning',
-      buttons: ['Quit anyway', 'Cancel'],
-      defaultId: 1,
-      cancelId: 1,
-      title: 'Sessions are working',
-      message: `${busy} ${busy === 1 ? 'session is' : 'sessions are'} still working.`,
-      detail: 'Quitting stops them mid-task. They reopen next launch, but the interrupted task does not continue on its own.'
+    e.preventDefault();
+    void confirm({
+      title: `${busy} ${busy === 1 ? 'session is' : 'sessions are'} still working`,
+      detail: 'Quitting stops them mid-task. They reopen next launch, but the interrupted task does not continue on its own.',
+      confirm: 'Quit anyway',
+      danger: true
+    }).then((ok) => {
+      if (!ok) return;
+      quitConfirmed = true;
+      win?.close();
     });
-    if (choice === 0) quitConfirmed = true;
-    else e.preventDefault();
   });
   win.on('focus', () => win?.flashFrame(false));
 
@@ -274,6 +289,8 @@ function createWindow(): void {
 
   win.webContents.on('did-start-loading', () => {
     rendererReady = false;
+    for (const resolve of confirmWaiting.values()) resolve(false);
+    confirmWaiting.clear();
   });
 
   const devUrl = process.env.ELECTRON_RENDERER_URL;
@@ -525,29 +542,23 @@ ${OVERSEER_PROMPT}`);
     store.edit(id, { ...(patch.text !== undefined ? { text: patch.text } : {}), ...(patch.title?.trim() ? { title: patch.title.trim() } : {}) });
   });
   /** Deletes a notes tab, asking first when it has text. */
-  const removeNote = (id: string) => {
+  const removeNote = async (id: string) => {
     const note = store.get(id);
-    if (!note || !win) return;
-    if (note.text.trim()) {
-      const choice = dialog.showMessageBoxSync(win, {
-        type: 'warning',
-        buttons: ['Delete', 'Cancel'],
-        defaultId: 1,
-        cancelId: 1,
-        title: 'Delete tab',
-        message: `Delete "${note.title}"?`,
-        detail: 'Its text cannot be recovered.'
-      });
-      if (choice !== 0) return;
-    }
+    if (!note) return;
+    if (note.text.trim() && !(await confirm({ title: `Delete "${note.title}"?`, detail: 'Its text cannot be recovered.', confirm: 'Delete', danger: true }))) return;
+    if (!store.get(id)) return;
     store.remove(id);
     notes.changed();
   };
-  ipcMain.on('notes:delete', (_event, id: string) => removeNote(id));
+  ipcMain.on('confirm:answer', (_event, { id, ok }: { id: number; ok: boolean }) => {
+    confirmWaiting.get(id)?.(ok);
+    confirmWaiting.delete(id);
+  });
+  ipcMain.on('notes:delete', (_event, id: string) => void removeNote(id));
   ipcMain.on('notes:menu', (_event, { id, owner }: { id: string; owner: string }) => {
     const note = store.get(id);
     if (!note || !win) return;
-    const remove = () => removeNote(id);
+    const remove = () => void removeNote(id);
     const move = (to: string | undefined) => () => {
       store.edit(id, { owner: to });
       notes.changed({ noteId: id, termId: '' });

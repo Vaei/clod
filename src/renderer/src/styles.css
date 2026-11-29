@@ -797,6 +797,40 @@ button {
   margin: 0;
 }
 
+.confirm-dialog {
+  width: min(380px, calc(100vw - 40px));
+}
+
+.confirm-dialog .dialog-title {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+.confirm-detail {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.confirm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.queue-danger {
+  background: rgba(229, 103, 94, 0.16);
+  color: #f0a39d;
+  font-weight: 600;
+}
+
+.queue-danger:hover {
+  background: rgba(229, 103, 94, 0.28);
+  color: #ffd1cd;
+}
+
 .mode-list {
   display: flex;
   flex-direction: column;
