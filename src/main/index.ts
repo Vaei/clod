@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Gate } from './gate';
@@ -285,6 +286,26 @@ function createWindow(): void {
   });
 }
 
+function resolvePaths(base: string, paths: string[]): Promise<(string | null)[]> {
+  return Promise.all(
+    paths.map(async (p) => {
+      const full = path.resolve(base, p.replace(/^~(?=[\\/])/, os.homedir()));
+      return fs.promises.access(full).then(
+        () => full,
+        () => null
+      );
+    })
+  );
+}
+
+const RUNNABLE = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|lnk|url|reg|hta|cpl|jar|py|pyw)$/i;
+
+/** Opens with the file's default app; anything Windows would run instead is shown in Explorer. */
+function openPath(fullPath: string): void {
+  if (RUNNABLE.test(fullPath)) shell.showItemInFolder(fullPath);
+  else void shell.openPath(fullPath);
+}
+
 // Errors before the window exists would otherwise leave a windowless process with no trace.
 process.on('uncaughtException', (err) => logError(err));
 process.on('unhandledRejection', (err) => logError(err));
@@ -542,6 +563,8 @@ ${OVERSEER_PROMPT}`);
 
   ipcMain.handle('clipboard:read', readClipboard);
   ipcMain.on('clipboard:write', (_event, text: string) => clipboard.writeText(text));
+  ipcMain.handle('paths:resolve', (_event, { base, paths }: { base: string; paths: string[] }) => resolvePaths(base, paths));
+  ipcMain.on('paths:open', (_event, fullPath: string) => openPath(fullPath));
 
   createWindow();
   // Renderer and GPU processes start with the window; boost once they exist.

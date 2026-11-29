@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { pathLinks } from './pathLinks';
 import { clearInput, deleteSelection } from './promptEdit';
 import { tidyCopy } from './tidyCopy';
 import type { TermMeta } from './types';
@@ -294,6 +295,7 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
         // No GPU: xterm falls back to the canvas or DOM renderer.
       }
 
+      term.registerLinkProvider(pathLinks(term, t.projectPath));
       term.attachCustomKeyEventHandler((e) => terminalKey(term, t.id, e));
       term.onData((data) => api.input(t.id, data));
 
