@@ -59,7 +59,7 @@ You need Windows, [Git for Windows](https://git-scm.com/download/win) installed 
 | Start a session in a project | Click **+** on the project header, or press Ctrl+T |
 | Add a project | **Add project** at the bottom of the sidebar |
 | Switch session | Click it, or press Ctrl+PgUp / Ctrl+PgDn |
-| Close a session | **×** on the row, or Ctrl+W |
+| Close a session | **×** on the row, middle-click the row, or Ctrl+W |
 | Close a project | **×** on its header. A project stays in the sidebar after its last session closes |
 | Get a closed session back | `/resume` or `claude --continue` in that folder |
 | Rename a session | Double-click its name, or press F2 |
@@ -108,6 +108,13 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 ## Changelog
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
+
+### 0.6.0 (2026-11-30)
+
+- Middle-click a session in the sidebar to close it.
+- Closing a session that is still working asks first.
+- **Move typed prompt here** in the Queue prompt box takes the prompt typed in the terminal and clears it there.
+- Queued prompts and ones sent from other sessions submit when they end in a backslash.
 
 ### 0.5.0 (2026-11-29)
 
