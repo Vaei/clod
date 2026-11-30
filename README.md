@@ -4,6 +4,16 @@ A Windows app that runs your Claude Code sessions side by side. It adds **Open w
 
 <img width="1400" height="880" alt="Clod_2026-11-28_09-43-21" src="https://github.com/user-attachments/assets/7fb74c0c-5b40-498e-b12a-c0543fc4f0ef" />
 
+- **Open with Clod** on any folder in Explorer starts a Claude session there.
+- A sidebar of sessions grouped by project, reopened with their state on the next launch.
+- Each session shows whether it's working, needs your answer, or finished, with sounds and a window flash when it needs you.
+- Queue a prompt to run when another session finishes.
+- Unattended mode lets Claude decide instead of asking, and lists its decisions afterwards.
+- A per-project overseer that reports on and prompts that project's sessions.
+- A notes pane where sessions put text for you to copy elsewhere.
+- Unreal builds and perf runs wait for each other instead of colliding, and hung Unreal processes are closed.
+- Copy without Claude's line wrapping, paste images and files, Ctrl+click file paths to open them.
+
 ## Get it working
 
 You need Windows, [Git for Windows](https://git-scm.com/download/win) installed at `C:\Program Files\Git`, Node.js, and `claude` working in Git Bash.
