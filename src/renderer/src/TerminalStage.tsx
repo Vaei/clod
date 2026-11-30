@@ -110,16 +110,31 @@ const LIST_ITEM = /^(\s*)(?:(\d+)([.)])|([-*•+]))(?:(\s+)(.*))?$/;
 // Claude's prompt marks its first line with "❯ " and indents the rest by two spaces.
 const PROMPT_PREFIX = /^(?:[❯›>]\s|\s\s)/;
 
-/** The logical line the cursor is on, joining rows the terminal soft-wrapped. */
-function cursorLine(term: Terminal): string {
+type InputLine = { text: string; beforeCursor: number };
+
+/** How long a line Clod wrote is trusted over the screen, which lags until Claude redraws. */
+const ECHO_MS = 500;
+/** The line the last Shift+Enter left the cursor on. Any other key drops it. */
+let unechoed: { id: string; line: string; at: number } | null = null;
+
+/**
+ * The logical line the cursor is on, joining rows Claude word-wrapped. The buffer's own wrap flag is no use here:
+ * ConPTY repaints rows padded to full width, which flags the row below as wrapped.
+ */
+function cursorLine(term: Terminal): InputLine {
   const buffer = term.buffer.active;
+  const row = (y: number) => (buffer.getLine(y)?.translateToString(true) ?? '').trimEnd();
+  const body = (y: number) => row(y).replace(PROMPT_PREFIX, '');
   let y = buffer.baseY + buffer.cursorY;
-  let text = buffer.getLine(y)?.translateToString(true) ?? '';
-  while (y > 0 && buffer.getLine(y)?.isWrapped) {
+  let text = body(y);
+  while (y > 0 && text && !LIST_ITEM.test(text) && !/^[❯›>]/.test(row(y))) {
+    const above = row(y - 1);
+    const firstWord = text.trimStart().split(/\s/, 1)[0];
+    if (RULE.test(above) || above.length + 1 + firstWord.length < term.cols - 3) break;
     y--;
-    text = (buffer.getLine(y)?.translateToString(true) ?? '') + text;
+    text = `${body(y)} ${text}`;
   }
-  return text.replace(PROMPT_PREFIX, '');
+  return { text, beforeCursor: Math.max(0, buffer.cursorX - 2) };
 }
 
 /**
@@ -127,21 +142,24 @@ function cursorLine(term: Terminal): string {
  * empty item it removes the marker instead, ending the list.
  */
 function newLine(term: Terminal, id: string): void {
-  const item = continueLists ? LIST_ITEM.exec(cursorLine(term)) : null;
+  const send = (data: string, line: string) => {
+    api.input(id, data);
+    unechoed = { id, line, at: Date.now() };
+  };
+  const known = unechoed?.id === id && Date.now() - unechoed.at < ECHO_MS ? unechoed.line : null;
+  const { text, beforeCursor } = known === null ? cursorLine(term) : { text: known, beforeCursor: known.length };
+  const item = continueLists ? LIST_ITEM.exec(text) : null;
   if (!item) {
-    api.input(id, '\x1b\r');
+    send('\x1b\r', '');
     return;
   }
-  const [, indent, num, delim, bullet, typedGap, rest = ''] = item;
-  // A trimmed empty item lost its gap; the one Clod inserts is a single space.
-  const gap = typedGap ?? ' ';
-  const marker = num ? `${num}${delim}` : bullet;
+  const [, indent, num, delim, bullet, gap = ' ', rest = ''] = item;
   if (!rest.trim()) {
-    api.input(id, '\x7f'.repeat(indent.length + marker.length + gap.length));
+    send('\x7f'.repeat(beforeCursor), '');
     return;
   }
-  const next = num ? `${Number(num) + 1}${delim}` : bullet;
-  api.input(id, `\x1b\r${indent}${next}${gap}`);
+  const next = `${indent}${num ? `${Number(num) + 1}${delim}` : bullet}${gap}`;
+  send(`\x1b\r${next}`, next);
 }
 
 const SENT_PROMPT = /^[❯›>]\s\S/;
@@ -194,6 +212,7 @@ function jumpPrompt(term: Terminal, up: boolean): void {
  */
 function terminalKey(term: Terminal, id: string, e: KeyboardEvent): boolean {
   const send = (data: string) => api.input(id, data);
+  if (e.type === 'keydown' && e.key !== 'Shift' && !(e.key === 'Enter' && e.shiftKey)) unechoed = null;
   if ((e.key === 'PageUp' || e.key === 'PageDown') && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
     if (e.type === 'keydown') jumpPrompt(term, e.key === 'PageUp');
     e.preventDefault();
