@@ -419,7 +419,9 @@ export class PtyManager {
   /** Types a prompt into Claude and sends it, as if pasted then Enter. */
   private submit(term: Term, prompt: string): void {
     this.update(term, { status: 'working', asking: false });
-    term.proc.write(PASTE_START + prompt + PASTE_END);
+    // Claude reads a backslash right before Enter as a line break; a trailing space makes Enter submit.
+    const text = prompt.endsWith('\\') ? `${prompt} ` : prompt;
+    term.proc.write(PASTE_START + text + PASTE_END);
     setTimeout(() => {
       if (!term.exited) term.proc.write(ENTER);
     }, SUBMIT_DELAY_MS);
