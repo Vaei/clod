@@ -156,6 +156,15 @@ export function Sidebar(props: Props): JSX.Element {
                         key={t.id}
                         className={`row status-row-${props.background[t.id] && !needsYou(t) ? 'background' : rowState(t)}${t.id === activeId ? ' selected' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
                         onClick={() => props.onSelect(t.id)}
+                        onMouseDown={(e) => {
+                          // Stops Chromium's middle-click autoscroll.
+                          if (e.button === 1) e.preventDefault();
+                        }}
+                        onAuxClick={(e) => {
+                          if (e.button !== 1) return;
+                          e.preventDefault();
+                          props.onClose(t.id);
+                        }}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           copySessionId(t);
@@ -209,7 +218,7 @@ export function Sidebar(props: Props): JSX.Element {
                         </div>
                         <button
                           className="row-close"
-                          title="Close session (Ctrl+W)"
+                          title="Close session (Ctrl+W, or middle-click the row)"
                           onClick={(e) => {
                             e.stopPropagation();
                             props.onClose(t.id);

@@ -205,6 +205,18 @@ export function App(): JSX.Element {
     });
   }, []);
 
+  const confirmClose = useCallback(
+    async (id: string) => {
+      const term = termsRef.current.find((t) => t.id === id);
+      if (term?.status === 'working') {
+        const ok = await ask({ title: `Close ${label(term)}?`, detail: 'It is still working.', confirm: 'Close', danger: true });
+        if (!ok) return;
+      }
+      close(id);
+    },
+    [ask, close]
+  );
+
   const cycle = useCallback((delta: number) => {
     const list = termsRef.current;
     if (list.length < 2) return;
@@ -312,12 +324,12 @@ export function App(): JSX.Element {
         if (!activeId) return;
         e.preventDefault();
         e.stopPropagation();
-        close(activeId);
+        void confirmClose(activeId);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [activeId, close, cycle, openNew, toggleNotes]);
+  }, [activeId, confirmClose, cycle, openNew, toggleNotes]);
 
   const active = terms.find((t) => t.id === activeId) ?? null;
 
@@ -330,9 +342,9 @@ export function App(): JSX.Element {
       else if (action === 'rename') setRenaming({ id, where: 'title' });
       else if (action === 'queue') setQueueOpen(true);
       else if (action === 'unattended') api.setUnattended(id, !term.unattended);
-      else if (action === 'close') close(id);
+      else if (action === 'close') void confirmClose(id);
     });
-  }, [close]);
+  }, [confirmClose]);
 
   useEffect(() => setQueueOpen(false), [activeId]);
 
@@ -345,7 +357,7 @@ export function App(): JSX.Element {
         collapsed={collapsed}
         onToggle={(path) => setCollapsed((prev) => ({ ...prev, [path]: !prev[path] }))}
         onNew={(path) => void openNew(path)}
-        onClose={close}
+        onClose={(id) => void confirmClose(id)}
         onSelect={setActiveId}
         onRename={rename}
         onMoveTerm={moveTerm}
