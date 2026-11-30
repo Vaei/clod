@@ -71,6 +71,24 @@ export function deleteSelection(term: Terminal, send: (data: string) => void): b
   return true;
 }
 
+/** Whether the cell holds Claude's grey placeholder suggestion rather than typed text. */
+function isPlaceholder(term: Terminal, x: number, y: number): boolean {
+  const cell = term.buffer.active.getLine(y)?.getCell(x);
+  return !!cell && (cell.isDim() !== 0 || (cell.isFgPalette() && cell.getFgColor() === 8));
+}
+
+/** What is typed in Claude's prompt box, or '' when it is empty. */
+export function promptInput(term: Terminal): string {
+  const rows = promptRows(term);
+  if (!rows?.length) return '';
+  // The first cell may carry Claude's drawn cursor, so judge the placeholder by the second.
+  if (isPlaceholder(term, PREFIX + 1, rows[0].y)) return '';
+  return rows
+    .map((r, i) => r.text + (r.wrapped || i === rows.length - 1 ? '' : '\n'))
+    .join('')
+    .trimEnd();
+}
+
 /** Empties Claude's prompt. */
 export function clearInput(term: Terminal, send: (data: string) => void): void {
   const rows = promptRows(term);

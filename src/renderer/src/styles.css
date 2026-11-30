@@ -695,7 +695,7 @@ button {
   color: var(--faint);
 }
 
-.queue-remove + .queue-hint {
+.queue-button + .queue-hint {
   margin-left: 4px;
 }
 

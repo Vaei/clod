@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { pathLinks } from './pathLinks';
-import { clearInput, deleteSelection } from './promptEdit';
+import { clearInput, deleteSelection, promptInput } from './promptEdit';
 import { tidyCopy } from './tidyCopy';
 import type { TermMeta } from './types';
 
@@ -70,6 +70,17 @@ export function screenTokens(id: string): number | undefined {
     if (match) return Math.round(parseFloat(match[1]) * (match[2] ? 1000 : 1));
   }
   return undefined;
+}
+
+/** What is typed in a session's Claude prompt box, or '' when it is empty. */
+export function screenInput(id: string): string {
+  const term = screens.get(id);
+  return term ? promptInput(term) : '';
+}
+
+export function clearScreenInput(id: string): void {
+  const term = screens.get(id);
+  if (term) clearInput(term, (data) => api.input(id, data));
 }
 
 /** Images go to Claude as Alt+V, its Windows image-paste key, so it reads the clipboard itself. */

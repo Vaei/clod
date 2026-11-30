@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { clearScreenInput, screenInput } from './TerminalStage';
 import { baseName, label, type TermMeta } from './types';
 
 type Props = {
@@ -17,6 +18,13 @@ export function QueuePanel({ term, terms, onClose }: Props): JSX.Element {
   const [afterId, setAfterId] = useState(() => defaultAfter(term, others));
   const [prompt, setPrompt] = useState(term.queued?.prompt ?? term.draft ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [typed, setTyped] = useState(() => screenInput(term.id));
+
+  const takeTyped = () => {
+    setPrompt((p) => (p.trim() ? `${p.trimEnd()}\n${typed}` : typed));
+    clearScreenInput(term.id);
+    setTyped('');
+  };
 
   const submit = async () => {
     const problem = await window.clod.queuePrompt(term.id, afterId, prompt);
@@ -79,6 +87,15 @@ export function QueuePanel({ term, terms, onClose }: Props): JSX.Element {
             }}
           >
             Discard
+          </button>
+        )}
+        {typed && (
+          <button
+            className="queue-button"
+            title="Move the prompt typed in the terminal into this box and clear it there"
+            onClick={takeTyped}
+          >
+            Move typed prompt here
           </button>
         )}
         <span className="queue-hint">Ctrl+Enter to queue · Esc to cancel</span>
