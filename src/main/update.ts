@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { currentVersion } from './version';
 
 const REPO = 'Vaei/clod';
 const CHECK_EVERY_MS = 6 * 60 * 60_000;
@@ -21,7 +21,7 @@ async function latestTag(): Promise<string | null> {
     });
     if (!res.ok) return null;
     const tags = (await res.json()) as Array<{ name: string }>;
-    const current = parse(app.getVersion());
+    const current = parse(currentVersion());
     const best = tags
       .map((t) => parse(t.name))
       .filter((v): v is Version => Boolean(v))

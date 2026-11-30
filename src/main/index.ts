@@ -12,6 +12,7 @@ import { PtyManager, type HookPayload, type SavedSession } from './ptys';
 import { OVERSEER_PROMPT, SESSION_PROMPT, toolsFor, type NotesAccess } from './tools';
 import { UnrealWatch } from './unreal';
 import { CHANGELOG_URL, watchForUpdates } from './update';
+import { currentVersion } from './version';
 import { noteOwner, type ClipboardContent, type ConfirmRequest, type MenuAction, type Prefs, type TermMeta } from '../shared/types';
 
 let win: BrowserWindow | null = null;
@@ -494,7 +495,7 @@ ${OVERSEER_PROMPT}`);
   });
   ipcMain.on('projects:set', (_event, paths: string[]) => writeJson('projects.json', paths));
 
-  ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('app:version', () => currentVersion());
   let newer: { version: string; url: string } | null = null;
   ipcMain.handle('app:newer', () => (prefs.checkUpdates ? newer : null));
   watchForUpdates(
