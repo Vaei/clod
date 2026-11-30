@@ -24,11 +24,31 @@ function candidates(line: string): Span[] {
   return spans;
 }
 
+const DRAG_PX = 4;
+
 /**
- * Ctrl+click opens files and folders named in the terminal. Paths resolve against the session's project and only
+ * Tells a left click on a link from a drag that selects part of it, or a right click. xterm activates links on any
+ * mouse up. Distance is checked as well as selection: a program that tracks the mouse selects text itself.
+ */
+export function linkClicks(term: Terminal, el: HTMLElement): (e: MouseEvent) => boolean {
+  let downX = 0;
+  let downY = 0;
+  el.addEventListener(
+    'mousedown',
+    (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    },
+    true
+  );
+  return (e) => e.button === 0 && !term.hasSelection() && Math.hypot(e.clientX - downX, e.clientY - downY) < DRAG_PX;
+}
+
+/**
+ * Clicking opens files and folders named in the terminal. Paths resolve against the session's project and only
  * existing ones become links. A path the terminal wrapped over several rows is read as one.
  */
-export function pathLinks(term: Terminal, projectPath: string): ILinkProvider {
+export function pathLinks(term: Terminal, projectPath: string, isClick: (e: MouseEvent) => boolean): ILinkProvider {
   return {
     provideLinks(row, callback) {
       const buffer = term.buffer.active;
@@ -60,7 +80,7 @@ export function pathLinks(term: Terminal, projectPath: string): ILinkProvider {
             },
             decorations: { pointerCursor: true, underline: true },
             activate: (e) => {
-              if (e.ctrlKey) api.openPath(full);
+              if (isClick(e)) api.openPath(full);
             }
           });
         });

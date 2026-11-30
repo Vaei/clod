@@ -12,7 +12,7 @@ A Windows app that runs your Claude Code sessions side by side. It adds **Open w
 - A per-project overseer that reports on and prompts that project's sessions.
 - A notes pane where sessions put text for you to copy elsewhere.
 - Unreal builds and perf runs wait for each other instead of colliding, and hung Unreal processes are closed.
-- Copy without Claude's line wrapping, paste images and files, Ctrl+click file paths to open them.
+- Copy without Claude's line wrapping, paste images and files, click file paths to open them.
 
 ## Get it working
 
