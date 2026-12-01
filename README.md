@@ -109,6 +109,13 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.7.0 (2026-12-01)
+
+- Click a file path in the terminal to open it, without holding Ctrl.
+- Clicking a web link in the terminal asks before opening it in your browser. Tick **Don't ask again**, or turn off **Ask before opening web links** in Preferences, to skip the question.
+- Shift+Enter on an empty list item ends the list reliably, including when you press it quickly.
+- The version shown in Preferences, and the check for newer ones, follow your checkout while `src` hasn't changed since you built.
+
 ### 0.6.0 (2026-11-30)
 
 - Middle-click a session in the sidebar to close it.
