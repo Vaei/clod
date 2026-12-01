@@ -197,6 +197,16 @@ export function PrefsPanel({
                 <label className="pref-check">
                   <input
                     type="checkbox"
+                    checked={prefs.confirmLinks}
+                    onChange={(e) => onChange({ ...prefs, confirmLinks: e.target.checked })}
+                  />
+                  Ask before opening web links
+                </label>
+              </div>
+              <div className="pref-row">
+                <label className="pref-check">
+                  <input
+                    type="checkbox"
                     checked={prefs.continueLists}
                     onChange={(e) => onChange({ ...prefs, continueLists: e.target.checked })}
                   />

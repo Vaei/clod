@@ -217,6 +217,28 @@ export function App(): JSX.Element {
     [ask, close]
   );
 
+  const openLink = useCallback(
+    async (url: string) => {
+      if (prefsRef.current?.confirmLinks !== false) {
+        const ok = await ask({
+          title: 'Open this link in your browser?',
+          detail: url,
+          confirm: 'Open',
+          onDontAsk: () => {
+            if (!prefsRef.current) return;
+            const next = { ...prefsRef.current, confirmLinks: false };
+            setPrefs(next);
+            void api.setPrefs(next);
+          }
+        });
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('.term-slot.active textarea')?.focus());
+        if (!ok) return;
+      }
+      window.open(url);
+    },
+    [ask]
+  );
+
   const cycle = useCallback((delta: number) => {
     const list = termsRef.current;
     if (list.length < 2) return;
@@ -460,6 +482,7 @@ export function App(): JSX.Element {
               listContinuation={prefs?.continueLists !== false}
               tidy={prefs?.tidyCopy !== false}
               pinPrompt={prefs?.pinPrompt !== false}
+              onOpenLink={openLink}
             />
             {terms.length === 0 && (
               <div className="empty">

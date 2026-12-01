@@ -266,9 +266,10 @@ type StageProps = {
   listContinuation: boolean;
   tidy: boolean;
   pinPrompt: boolean;
+  onOpenLink: (url: string) => void;
 };
 
-export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation, tidy, pinPrompt }: StageProps): JSX.Element {
+export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation, tidy, pinPrompt, onOpenLink }: StageProps): JSX.Element {
   continueLists = listContinuation;
   tidyCopies = tidy;
   const [copied, setCopied] = useState(0);
@@ -281,6 +282,8 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
   }, []);
   const copyOnSelectRef = useRef(copyOnSelect);
   copyOnSelectRef.current = copyOnSelect;
+  const openLinkRef = useRef(onOpenLink);
+  openLinkRef.current = onOpenLink;
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef(new Map<string, Entry>());
   const pendingRef = useRef(new Map<string, string[]>());
@@ -310,6 +313,12 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
         smoothScrollDuration: 0,
         fastScrollSensitivity: 5,
         windowsPty: { backend: 'conpty' },
+        // xterm's own handler navigates a blank window, which the main process denies.
+        linkHandler: {
+          activate: (e, url) => {
+            if (isLinkClick(e)) openLinkRef.current(url);
+          }
+        },
         theme: THEME
       });
       const isLinkClick = linkClicks(term, el);

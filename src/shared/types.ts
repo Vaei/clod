@@ -47,6 +47,8 @@ export type Prefs = {
   copyOnSelect: boolean;
   /** Copied terminal text has Claude's line wrapping and padding removed. */
   tidyCopy: boolean;
+  /** Clicking a web link in a terminal asks before opening it. */
+  confirmLinks: boolean;
   /** Shift+Enter after a numbered or bulleted line starts the next item. */
   continueLists: boolean;
   /** The prompt whose reply is in view stays pinned at the top of the terminal. */

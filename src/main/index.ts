@@ -71,6 +71,7 @@ const DEFAULT_PREFS: Prefs = {
   hideFeedbackSurvey: true,
   copyOnSelect: true,
   tidyCopy: true,
+  confirmLinks: true,
   continueLists: true,
   pinPrompt: true,
   boostPriority: true,
