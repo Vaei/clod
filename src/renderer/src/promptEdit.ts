@@ -79,8 +79,14 @@ function isPlaceholder(term: Terminal, x: number, y: number): boolean {
 
 /** What is typed in Claude's prompt box, or '' when it is empty. */
 export function promptInput(term: Terminal): string {
+  return promptText(term) ?? '';
+}
+
+/** What is typed in Claude's prompt box, or null when no prompt box is on screen. */
+export function promptText(term: Terminal): string | null {
   const rows = promptRows(term);
-  if (!rows?.length) return '';
+  if (!rows) return null;
+  if (!rows.length) return '';
   // The first cell may carry Claude's drawn cursor, so judge the placeholder by the second.
   if (isPlaceholder(term, PREFIX + 1, rows[0].y)) return '';
   return rows

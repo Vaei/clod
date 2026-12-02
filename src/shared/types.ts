@@ -113,6 +113,8 @@ export type ClodApi = {
   queuePrompt: (id: string, afterId: string, prompt: string) => Promise<string | null>;
   unqueue: (id: string) => void;
   discardDraft: (id: string) => void;
+  /** What is typed but unsent in Claude's prompt box. */
+  setTyped: (id: string, text: string) => void;
   setUnattended: (id: string, on: boolean) => void;
   openOverseer: (projectPath: string) => Promise<TermMeta>;
   dismissReport: (id: string) => void;

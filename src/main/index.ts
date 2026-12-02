@@ -99,7 +99,7 @@ function loadPrefs(): Prefs {
   };
 }
 
-/** Sessions open at quit come back on the next launch. Tabs that never got a prompt have nothing to resume. */
+/** Sessions open at quit come back on the next launch, with any prompt typed or held but not sent. */
 function saveOpen(): void {
   // Before the saved sessions are reopened, the live list is empty and would overwrite them.
   if (!quitting && restored) writeJson('open.json', ptys.resumable(fs.existsSync));
@@ -109,8 +109,13 @@ function readOpen(): SavedSession[] {
   const list = readJson<unknown>('open.json', []);
   if (!Array.isArray(list)) return [];
   return list
-    .filter((e) => e && typeof e.projectPath === 'string' && typeof e.sessionId === 'string')
-    .map((e) => ({ ...e, draft: typeof e.draft === 'string' ? e.draft : undefined }));
+    .filter((e) => e && typeof e.projectPath === 'string')
+    .map((e) => ({
+      ...e,
+      sessionId: typeof e.sessionId === 'string' ? e.sessionId : undefined,
+      draft: typeof e.draft === 'string' ? e.draft : undefined,
+      typed: typeof e.typed === 'string' ? e.typed : undefined
+    }));
 }
 
 /** Folders passed on the command line, as Explorer's "Open with Clod" does. */
@@ -449,7 +454,7 @@ ${OVERSEER_PROMPT}`);
 
   ipcMain.handle('launch:take', () => {
     if (!restored) {
-      for (const e of readOpen()) if (fs.existsSync(e.projectPath)) ptys.open(e.projectPath, e.sessionId, e.role, e.state, e.draft);
+      for (const e of readOpen()) if (fs.existsSync(e.projectPath)) ptys.reopen(e);
     }
     rendererReady = true;
     restored = true;
@@ -487,6 +492,9 @@ ${OVERSEER_PROMPT}`);
   );
   ipcMain.on('terminals:unqueue', (_event, { id }: { id: string }) => ptys.unqueue(id));
   ipcMain.on('terminals:discard-draft', (_event, { id }: { id: string }) => ptys.discardDraft(id));
+  ipcMain.on('terminals:typed', (_event, { id, text }: { id: string; text: string }) => {
+    if (ptys.setTyped(id, text)) saveOpen();
+  });
   ipcMain.on('terminals:unattended', (_event, { id, on }: { id: string; on: boolean }) => ptys.setUnattended(id, on));
   ipcMain.on('terminals:seen', (_event, { id }: { id: string }) => ptys.markSeen(id));
   ipcMain.on('terminals:dismiss-report', (_event, { id }: { id: string }) => ptys.dismissReport(id));

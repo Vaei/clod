@@ -21,11 +21,14 @@ const INHERITED_CLAUDE_VARS = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_C
 
 export type SavedSession = {
   projectPath: string;
-  sessionId: string;
+  /** Absent for a session that never ran a turn: it has no transcript to resume, so it starts new. */
+  sessionId?: string;
   role?: 'overseer';
   state?: { status: TermMeta['status']; asking: boolean; error: boolean };
   /** A queued prompt comes back as a draft: the session it waited on has a new id after a restart. */
   draft?: string;
+  /** Unsent text in Claude's prompt box, typed back in once the session starts. */
+  typed?: string;
 };
 
 export type HookPayload = {
@@ -70,6 +73,9 @@ type Term = TermMeta & {
   reported?: boolean;
   /** A new session that has not run a turn yet: prompts queued after it wait for its first turn. */
   fresh: boolean;
+  typed?: string;
+  /** Text to type into the prompt box once Claude reports the session started. */
+  retype?: string;
 };
 
 type Options = {
@@ -114,22 +120,41 @@ export class PtyManager {
     return [...this.terms.values()].map(meta);
   }
 
-  /** Terminals worth reopening next launch: Claude still running with a transcript on disk. */
+  /** Terminals worth reopening next launch: a transcript to resume, or a prompt typed or held but not sent. */
   resumable(exists: (file: string) => boolean): SavedSession[] {
     return [...this.terms.values()]
-      // A resumed session has no transcript path until its first hook, which can take seconds.
-      .filter((t) => t.sessionId && (t.transcriptPath ? exists(t.transcriptPath) : !t.fresh))
       .filter((t) => t.status !== 'ended' && t.status !== 'exited')
-      .map((t) => ({
-        projectPath: t.projectPath,
-        sessionId: t.sessionId!,
-        role: t.role,
-        state: { status: t.status, asking: t.asking, error: Boolean(t.error) },
-        draft: t.queued?.prompt ?? t.draft
-      }));
+      .flatMap((t) => {
+        // A resumed session has no transcript path until its first hook, which can take seconds.
+        const resumes = Boolean(t.sessionId && (t.transcriptPath ? exists(t.transcriptPath) : !t.fresh));
+        const draft = t.queued?.prompt ?? t.draft;
+        const typed = t.typed || t.retype;
+        if (!resumes && !draft && !typed) return [];
+        const state = { status: t.status, asking: t.asking, error: Boolean(t.error) };
+        return [{ projectPath: t.projectPath, sessionId: resumes ? t.sessionId : undefined, role: t.role, state, draft, typed }];
+      });
   }
 
-  open(dir: string, sessionId?: string, role?: 'overseer', restore?: SavedSession['state'], draft?: string): TermMeta {
+  /** Brings back a session saved at the last quit. */
+  reopen(saved: SavedSession): TermMeta {
+    const term = this.terms.get(this.open(saved.projectPath, saved.sessionId, saved.role).id)!;
+    term.restore = saved.state;
+    term.draft = saved.draft;
+    term.retype = saved.typed;
+    return meta(term);
+  }
+
+  /** Returns whether the text changed. */
+  setTyped(id: string, text: string): boolean {
+    const term = this.terms.get(id);
+    if (!term || term.typed === text) return false;
+    term.typed = text;
+    // The box has text again since the restart, so the saved text was typed back or replaced.
+    if (text) term.retype = undefined;
+    return true;
+  }
+
+  open(dir: string, sessionId?: string, role?: 'overseer'): TermMeta {
     // One spelling per folder, so sessions group together whichever way the path arrived.
     const projectPath = path.resolve(dir);
     const wc = this.opts.webContents();
@@ -188,8 +213,6 @@ export class PtyManager {
       asking: false,
       lastHookAt: 0,
       role,
-      restore,
-      draft,
       fresh: !sessionId
     };
     this.terms.set(id, term);
@@ -247,6 +270,7 @@ export class PtyManager {
             patch.asking = was.asking;
           }
         }
+        if (term.retype) term.proc.write(PASTE_START + term.retype + PASTE_END);
         // A new Claude process; it is running by now, so it can be found and boosted.
         this.opts.onClaudeStarted(term.proc.pid);
         break;

@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { linkClicks, pathLinks } from './pathLinks';
-import { clearInput, deleteSelection, promptInput } from './promptEdit';
+import { clearInput, deleteSelection, promptInput, promptText } from './promptEdit';
 import { tidyCopy } from './tidyCopy';
 import type { TermMeta } from './types';
 
@@ -84,6 +84,24 @@ export function clearScreenInput(id: string): void {
 }
 
 /** Images go to Claude as Alt+V, its Windows image-paste key, so it reads the clipboard itself. */
+const TYPED_SETTLE_MS = 400;
+
+/** Keeps the main process told what sits unsent in Claude's prompt box, so a restart can put it back. */
+function reportTyped(term: Terminal, id: string): void {
+  let timer = 0;
+  let last = '';
+  term.onWriteParsed(() => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      // With a menu or dialog up there is no prompt box, which says nothing about what is typed.
+      const text = promptText(term);
+      if (text === null || text === last) return;
+      last = text;
+      api.setTyped(id, text);
+    }, TYPED_SETTLE_MS);
+  });
+}
+
 function pasteInto(term: Terminal, id: string): void {
   void api.readClipboard().then(({ text, image, files }) => {
     if (text) term.paste(text);
@@ -339,6 +357,7 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
       term.attachCustomKeyEventHandler((e) => terminalKey(term, t.id, e));
       term.onData((data) => api.input(t.id, data));
 
+      reportTyped(term, t.id);
       let copyTimer = 0;
       term.onSelectionChange(() => {
         if (!copyOnSelectRef.current) return;
