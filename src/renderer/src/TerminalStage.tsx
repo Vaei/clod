@@ -227,6 +227,7 @@ function jumpPrompt(term: Terminal, up: boolean): void {
  * Alt+PageUp/PageDown step through the prompts you sent, then the bottom.
  * Ctrl+C copies when text is selected and interrupts otherwise. Ctrl+V and Shift+Insert paste text, images and
  * copied files. Ctrl+Shift+C/V always copy/paste. Shift+Enter adds a line to Claude's prompt.
+ * Ctrl+Z undoes the last edit to Claude's prompt.
  */
 function terminalKey(term: Terminal, id: string, e: KeyboardEvent): boolean {
   const send = (data: string) => api.input(id, data);
@@ -253,6 +254,12 @@ function terminalKey(term: Terminal, id: string, e: KeyboardEvent): boolean {
   // Claude reads ESC+CR as a newline in its prompt; plain CR would submit.
   if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (e.type === 'keydown') newLine(term, id);
+    e.preventDefault();
+    return false;
+  }
+  // Claude's undo key is Ctrl+_ (0x1f); Ctrl+Z alone would send 0x1a, which it ignores.
+  if (e.key.toLowerCase() === 'z' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+    if (e.type === 'keydown') send('\x1f');
     e.preventDefault();
     return false;
   }
