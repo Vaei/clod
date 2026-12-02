@@ -27,6 +27,7 @@ let restored = false;
 let quitting = false;
 let quitConfirmed = false;
 const SHOW_FALLBACK_MS = 3000;
+const PTY_WORKER_STOP_MS = 1500;
 const launchQueue: string[] = [];
 
 const dataFile = (name: string) => path.join(app.getPath('userData'), name);
@@ -584,11 +585,18 @@ ${OVERSEER_PROMPT}`);
   win?.webContents.once('did-finish-load', () => applyPriority(prefs));
 }
 
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
+  if (quitting) return;
   saveOpen();
   notes?.store.flush();
   quitting = true;
-  ptys?.killAll();
+  if (!ptys?.list().length) return;
+  // node-pty stops each terminal's output worker a second after kill. Exiting before that deadlocks Node's
+  // shutdown: it joins the worker while the worker waits for this thread to read its pipe.
+  e.preventDefault();
+  win?.hide();
+  ptys.killAll();
+  setTimeout(() => app.quit(), PTY_WORKER_STOP_MS);
 });
 
 app.on('window-all-closed', () => {
