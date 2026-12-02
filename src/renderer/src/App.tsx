@@ -8,6 +8,7 @@ import { QueuePanel } from './QueuePanel';
 import { NotesPane } from './NotesPane';
 import { useAttention } from './attention';
 import { soundFor } from './sounds';
+import { useSessionHistory } from './sessionHistory';
 import { StatusGlyph } from './StatusGlyph';
 import { screenBackground, TerminalStage } from './TerminalStage';
 import { label, needsYou, statusText, type Note, type Prefs, type TermMeta } from './types';
@@ -108,6 +109,9 @@ export function App(): JSX.Element {
     setTerms(next);
     api.reorder(next.map((t) => t.id));
   }, []);
+
+  const sessionExists = useCallback((id: string) => termsRef.current.some((t) => t.id === id), []);
+  useSessionHistory(activeId, setActiveId, sessionExists);
 
   const attention = useAttention(terms, activeId, prefs);
   const { ask, dialog: confirmDialog } = useConfirm();
