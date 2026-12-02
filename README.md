@@ -109,6 +109,14 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.8.0 (2026-12-02)
+
+- Press the mouse back and forward buttons to switch between the sessions you visited before.
+- Ctrl+Z undoes the last edit to Claude's prompt.
+- Unsent text in Claude's prompt comes back after you restart Clod, including in a new session you hadn't sent anything to yet.
+- The session status shows monitors, MCP tasks and other background work that is still running, as well as shells and agents.
+- Clod closes without hanging when sessions are open.
+
 ### 0.7.0 (2026-12-01)
 
 - Click a file path in the terminal to open it, without holding Ctrl.
