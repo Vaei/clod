@@ -43,7 +43,8 @@ const SPINNER_SCAN_LINES = 30;
  * The token count on Claude's own status line ("(20m 17s · 17.6k tokens)"), read from the rendered screen. It counts
  * while Claude streams, so it matches what the terminal shows; the transcript only has finished messages.
  */
-const STILL_RUNNING = /(\d+ (?:background )?(?:shells?|agents?|tasks?)) still running/;
+// Claude's label for what is left: "1 shell", "1 shell, 2 monitors", "1 background agent", "1 MCP task" and so on.
+const STILL_RUNNING = /\d+ [^·]*?(?= still running)/;
 const DONE_LINE = /· done\b|still running/;
 
 /**
@@ -56,7 +57,7 @@ export function screenBackground(id: string): string | undefined {
   const bottom = buffer.baseY + buffer.cursorY;
   for (let y = bottom; y >= Math.max(0, bottom - SPINNER_SCAN_LINES); y--) {
     const line = buffer.getLine(y)?.translateToString(true) ?? '';
-    if (DONE_LINE.test(line)) return STILL_RUNNING.exec(line)?.[1];
+    if (DONE_LINE.test(line)) return STILL_RUNNING.exec(line)?.[0];
   }
   return undefined;
 }
@@ -83,7 +84,6 @@ export function clearScreenInput(id: string): void {
   if (term) clearInput(term, (data) => api.input(id, data));
 }
 
-/** Images go to Claude as Alt+V, its Windows image-paste key, so it reads the clipboard itself. */
 const TYPED_SETTLE_MS = 400;
 
 /** Keeps the main process told what sits unsent in Claude's prompt box, so a restart can put it back. */
@@ -102,6 +102,7 @@ function reportTyped(term: Terminal, id: string): void {
   });
 }
 
+/** Images go to Claude as Alt+V, its Windows image-paste key, so it reads the clipboard itself. */
 function pasteInto(term: Terminal, id: string): void {
   void api.readClipboard().then(({ text, image, files }) => {
     if (text) term.paste(text);
@@ -363,8 +364,8 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
       term.registerLinkProvider(pathLinks(term, t.projectPath, isLinkClick));
       term.attachCustomKeyEventHandler((e) => terminalKey(term, t.id, e));
       term.onData((data) => api.input(t.id, data));
-
       reportTyped(term, t.id);
+
       let copyTimer = 0;
       term.onSelectionChange(() => {
         if (!copyOnSelectRef.current) return;
