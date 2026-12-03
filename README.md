@@ -109,6 +109,10 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.8.1 (2026-12-04)
+
+- A session with a shell, monitor or other background work still running no longer shows Idle after a long reply.
+
 ### 0.8.0 (2026-12-02)
 
 - Press the mouse back and forward buttons to switch between the sessions you visited before.
