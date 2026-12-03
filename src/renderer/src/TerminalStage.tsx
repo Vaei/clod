@@ -46,6 +46,9 @@ const SPINNER_SCAN_LINES = 30;
 // Claude's label for what is left: "1 shell", "1 shell, 2 monitors", "1 background agent", "1 MCP task" and so on.
 const STILL_RUNNING = /\d+ [^·]*?(?= still running)/;
 const DONE_LINE = /· done\b|still running/;
+// Claude's footer under the prompt box while background work runs: "bypass permissions on · 1 shell, 1 monitor · ↓ to manage".
+const FOOTER_RUNNING = /\d+ [^·]*?(?= · ↓ to manage)/;
+const FOOTER_SCAN_LINES = 4;
 
 /**
  * What Claude left running after its turn ended ("1 shell still running" on its last status line), so a session that
@@ -54,6 +57,12 @@ const DONE_LINE = /· done\b|still running/;
 export function screenBackground(id: string): string | undefined {
   const buffer = screens.get(id)?.buffer.active;
   if (!buffer) return undefined;
+  // The footer sits below the cursor and stays current; the done line scrolls out of range under a long reply or recap.
+  const last = buffer.length - 1;
+  for (let y = last; y >= Math.max(0, last - FOOTER_SCAN_LINES); y--) {
+    const running = FOOTER_RUNNING.exec(buffer.getLine(y)?.translateToString(true) ?? '')?.[0];
+    if (running) return running;
+  }
   const bottom = buffer.baseY + buffer.cursorY;
   for (let y = bottom; y >= Math.max(0, bottom - SPINNER_SCAN_LINES); y--) {
     const line = buffer.getLine(y)?.translateToString(true) ?? '';
