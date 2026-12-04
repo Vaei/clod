@@ -165,6 +165,45 @@ function cursorLine(term: Terminal): InputLine {
   return { text, beforeCursor: Math.max(0, buffer.cursorX - 2) };
 }
 
+type Renumber = { down: number; skip: number; width: number; num: number };
+
+/**
+ * The numbered items below the cursor's line that carry on its list (`indent`, counting from `num`), each with how
+ * many screen rows below the cursor it starts. Empty when anything follows the cursor on its own row.
+ */
+function followingItems(term: Terminal, indent: string, num: number): Renumber[] {
+  const buffer = term.buffer.active;
+  const row = (y: number) => (buffer.getLine(y)?.translateToString(true) ?? '').trimEnd();
+  const cursorY = buffer.baseY + buffer.cursorY;
+  if (row(cursorY).length > buffer.cursorX) return [];
+  const items: Renumber[] = [];
+  let expected = num + 1;
+  for (let y = cursorY + 1; y < buffer.length && !RULE.test(row(y)); y++) {
+    const item = LIST_ITEM.exec(row(y).replace(PROMPT_PREFIX, ''));
+    if (!item || item[1].length > indent.length) continue;
+    if (item[1] !== indent || Number(item[2]) !== expected) break;
+    items.push({ down: y - cursorY, skip: indent.length, width: item[2].length, num: expected + 1 });
+    expected++;
+  }
+  return items;
+}
+
+/**
+ * Keys that renumber `items` and bring the cursor back to column `col` of its row. Works from the bottom up, so a
+ * number growing a digit and rewrapping its item cannot move the rows still to visit.
+ */
+function renumberKeys(items: Renumber[], col: number): string {
+  const right = (n: number) => '\x1b[C'.repeat(n);
+  let keys = '';
+  let at = 0;
+  for (const it of [...items].reverse()) {
+    keys += (it.down > at ? '\x1b[B'.repeat(it.down - at) : '\x1b[A'.repeat(at - it.down)) + '\x01';
+    keys += right(it.skip + it.width) + '\x7f'.repeat(it.width) + it.num;
+    at = it.down;
+  }
+  return keys && `${keys}${'\x1b[A'.repeat(at)}\x01${right(col)}`;
+}
+
 /**
  * A new line in Claude's prompt (ESC+CR; plain CR would submit). After a list item it starts the next item; on an
  * empty item it removes the marker instead, ending the list.
@@ -187,7 +226,9 @@ function newLine(term: Terminal, id: string): void {
     return;
   }
   const next = `${indent}${num ? `${Number(num) + 1}${delim}` : bullet}${gap}`;
-  send(`\x1b\r${next}`, next);
+  // The new item takes one row, so items further down shift by one along with the cursor.
+  const renumber = num && known === null ? renumberKeys(followingItems(term, indent, Number(num)), next.length) : '';
+  send(`\x1b\r${next}${renumber}`, next);
 }
 
 const SENT_PROMPT = /^[❯›>]\s\S/;
