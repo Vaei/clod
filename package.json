@@ -1,6 +1,6 @@
 {
   "name": "clod",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "description": "Terminal wrapper for Claude Code sessions",
   "main": "./out/main/index.js",
