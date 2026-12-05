@@ -19,6 +19,9 @@ const TITLE_POLL_MS = 2000;
 // Set when Clod itself runs inside a Claude session; a child Claude would treat itself as nested.
 const INHERITED_CLAUDE_VARS = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SSE_PORT'];
 
+// A TUI that dies without cleanup leaves mouse and focus reporting on, and the reports land at the shell prompt as text.
+const RESET_INPUT_MODES = String.raw`printf '\e[?1000l\e[?1002l\e[?1003l\e[?1004l\e[?1005l\e[?1006l\e[?1015l'`;
+
 export type SavedSession = {
   projectPath: string;
   /** Absent for a session that never ran a turn: it has no transcript to resume, so it starts new. */
@@ -194,6 +197,7 @@ export class PtyManager {
       TERM: 'xterm-256color',
       COLORTERM: 'truecolor',
       CLOD: '1',
+      PROMPT_COMMAND: process.env.PROMPT_COMMAND ? `${RESET_INPUT_MODES}; ${process.env.PROMPT_COMMAND}` : RESET_INPUT_MODES,
       CLOD_PORT: String(this.opts.hookPort),
       CLOD_TERM: id,
       CLOD_SETTINGS: this.opts.settingsFile.replace(/\\/g, '/'),
