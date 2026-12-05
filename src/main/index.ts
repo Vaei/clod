@@ -312,16 +312,35 @@ function createWindow(): void {
   });
 }
 
-function resolvePaths(base: string, paths: string[]): Promise<(string | null)[]> {
+/** Resolves each path against the session's folders, then matches a partial one to a file the session touched. */
+function resolvePaths(termId: string, paths: string[]): Promise<(string | null)[]> {
+  const context = ptys.pathContext(termId);
+  if (!context) return Promise.resolve(paths.map(() => null));
   return Promise.all(
     paths.map(async (p) => {
-      const full = path.resolve(base, p.replace(/^~(?=[\\/])/, os.homedir()));
-      return fs.promises.access(full).then(
-        () => full,
-        () => null
-      );
+      const expanded = p.replace(/^~(?=[\\/])/, os.homedir());
+      for (const base of context.bases) {
+        const full = path.resolve(base, expanded);
+        if (await exists(full)) return full;
+      }
+      return path.isAbsolute(expanded) ? null : touchedMatch(context.touched, expanded);
     })
   );
+}
+
+function exists(full: string): Promise<boolean> {
+  return fs.promises.access(full).then(
+    () => true,
+    () => false
+  );
+}
+
+function touchedMatch(touched: string[], partial: string): string | null {
+  const tail = path.sep + path.normalize(partial).toLowerCase();
+  for (let i = touched.length - 1; i >= 0; i--) {
+    if (touched[i].toLowerCase().endsWith(tail)) return touched[i];
+  }
+  return null;
 }
 
 const RUNNABLE = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|lnk|url|reg|hta|cpl|jar|py|pyw)$/i;
@@ -586,7 +605,7 @@ ${OVERSEER_PROMPT}`);
 
   ipcMain.handle('clipboard:read', readClipboard);
   ipcMain.on('clipboard:write', (_event, text: string) => clipboard.writeText(text));
-  ipcMain.handle('paths:resolve', (_event, { base, paths }: { base: string; paths: string[] }) => resolvePaths(base, paths));
+  ipcMain.handle('paths:resolve', (_event, { termId, paths }: { termId: string; paths: string[] }) => resolvePaths(termId, paths));
   ipcMain.on('paths:open', (_event, fullPath: string) => openPath(fullPath));
 
   createWindow();

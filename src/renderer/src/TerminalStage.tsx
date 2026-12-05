@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
-import { linkClicks, pathLinks } from './pathLinks';
+import { fileUrlPath, linkClicks, pathLinks } from './pathLinks';
 import { clearInput, deleteSelection, promptInput, promptText } from './promptEdit';
 import { tidyCopy } from './tidyCopy';
 import type { TermMeta } from './types';
@@ -392,7 +392,10 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
         // xterm's own handler navigates a blank window, which the main process denies.
         linkHandler: {
           activate: (e, url) => {
-            if (isLinkClick(e)) openLinkRef.current(url);
+            if (!isLinkClick(e)) return;
+            const file = fileUrlPath(url);
+            if (file) api.openPath(file);
+            else openLinkRef.current(url);
           }
         },
         theme: THEME
@@ -411,7 +414,7 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
         // No GPU: xterm falls back to the canvas or DOM renderer.
       }
 
-      term.registerLinkProvider(pathLinks(term, t.projectPath, isLinkClick));
+      term.registerLinkProvider(pathLinks(term, t.id, isLinkClick));
       term.attachCustomKeyEventHandler((e) => terminalKey(term, t.id, e));
       term.onData((data) => api.input(t.id, data));
       reportTyped(term, t.id);

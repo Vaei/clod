@@ -135,8 +135,8 @@ export type ClodApi = {
   terminalMenu: (id: string, hasSelection: boolean) => void;
   onMenuAction: (cb: (p: { id: string; action: MenuAction }) => void) => () => void;
   writeClipboard: (text: string) => void;
-  /** Each path resolved against `base`, or null where nothing exists there. */
-  resolvePaths: (base: string, paths: string[]) => Promise<(string | null)[]>;
+  /** Each path resolved for the session, or null where nothing exists. */
+  resolvePaths: (termId: string, paths: string[]) => Promise<(string | null)[]>;
   openPath: (fullPath: string) => void;
   getNotes: () => Promise<Note[]>;
   /** Creates a tab; owner unset makes it shared. */

@@ -41,7 +41,11 @@ export type HookPayload = {
   notification_type?: string;
   stop_hook_active?: boolean;
   tool_name?: string;
+  cwd?: string;
+  tool_input?: { file_path?: unknown; notebook_path?: unknown };
 };
+
+const MAX_TOUCHED = 256;
 
 /** What Clod prints back through the hook, read by Claude as hook output. */
 export type HookReply = Record<string, unknown> | null;
@@ -78,6 +82,10 @@ type Term = TermMeta & {
   typed?: string;
   /** Text to type into the prompt box once Claude reports the session started. */
   retype?: string;
+  /** Claude's working folder as its hooks last reported it. */
+  cwd?: string;
+  /** Absolute paths of files Claude's tools touched, most recent last, to resolve partial paths it prints. */
+  touched: string[];
 };
 
 type Options = {
@@ -223,7 +231,8 @@ export class PtyManager {
       lastHookAt: 0,
       role,
       parentId,
-      fresh: !sessionId
+      fresh: !sessionId,
+      touched: []
     };
     this.terms.set(id, term);
 
@@ -264,6 +273,8 @@ export class PtyManager {
       patch.error = false;
     }
     if (p.transcript_path) patch.transcriptPath = p.transcript_path;
+    if (p.cwd) term.cwd = p.cwd;
+    this.recordTouched(term, p.tool_input?.file_path ?? p.tool_input?.notebook_path);
 
     switch (p.hook_event_name) {
       case 'SessionStart':
@@ -345,6 +356,23 @@ export class PtyManager {
       };
     }
     return null;
+  }
+
+  private recordTouched(term: Term, file: unknown): void {
+    if (typeof file !== 'string' || !path.isAbsolute(file)) return;
+    const full = path.normalize(file);
+    const at = term.touched.indexOf(full);
+    if (at >= 0) term.touched.splice(at, 1);
+    term.touched.push(full);
+    if (term.touched.length > MAX_TOUCHED) term.touched.shift();
+  }
+
+  /** Where a path Claude printed in this session may live: its folders to resolve against and the files it touched. */
+  pathContext(id: string): { bases: string[]; touched: string[] } | null {
+    const term = this.terms.get(id);
+    if (!term) return null;
+    const bases = term.cwd && term.cwd !== term.projectPath ? [term.cwd, term.projectPath] : [term.projectPath];
+    return { bases, touched: term.touched };
   }
 
   /** Turning it off hands back the decisions made so far; turning it on nudges a session that is waiting on you. */

@@ -24,6 +24,20 @@ function candidates(line: string): Span[] {
   return spans;
 }
 
+/** The local path a file: URL names, such as file:///X:/a%20b.jpg or file://server/share/c.txt. */
+export function fileUrlPath(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'file:') return null;
+  const pathname = decodeURIComponent(parsed.pathname);
+  if (parsed.host) return `\\\\${parsed.host}${pathname.replace(/\//g, '\\')}`;
+  return pathname.replace(/^\/(?=[A-Za-z]:)/, '').replace(/\//g, '\\');
+}
+
 const DRAG_PX = 4;
 
 /**
@@ -45,10 +59,10 @@ export function linkClicks(term: Terminal, el: HTMLElement): (e: MouseEvent) => 
 }
 
 /**
- * Clicking opens files and folders named in the terminal. Paths resolve against the session's project and only
- * existing ones become links. A path the terminal wrapped over several rows is read as one.
+ * Clicking opens files and folders named in the terminal. Paths resolve against the session's folders, or match a
+ * file it touched, and only existing ones become links. A path the terminal wrapped over several rows is read as one.
  */
-export function pathLinks(term: Terminal, projectPath: string, isClick: (e: MouseEvent) => boolean): ILinkProvider {
+export function pathLinks(term: Terminal, termId: string, isClick: (e: MouseEvent) => boolean): ILinkProvider {
   return {
     provideLinks(row, callback) {
       const buffer = term.buffer.active;
@@ -63,7 +77,7 @@ export function pathLinks(term: Terminal, projectPath: string, isClick: (e: Mous
 
       const spans = candidates(line);
       if (!spans.length) return callback(undefined);
-      void api.resolvePaths(projectPath, spans.map((s) => s.path)).then((resolved) => {
+      void api.resolvePaths(termId, spans.map((s) => s.path)).then((resolved) => {
         const links: ILink[] = [];
         spans.forEach((span, i) => {
           const full = resolved[i];
