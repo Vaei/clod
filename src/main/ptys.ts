@@ -24,6 +24,8 @@ export type SavedSession = {
   /** Absent for a session that never ran a turn: it has no transcript to resume, so it starts new. */
   sessionId?: string;
   role?: 'overseer';
+  /** The parent overseer's Claude session, since terminal ids change across restarts. */
+  parentSession?: string;
   state?: { status: TermMeta['status']; asking: boolean; error: boolean };
   /** A queued prompt comes back as a draft: the session it waited on has a new id after a restart. */
   draft?: string;
@@ -98,8 +100,8 @@ let counter = 0;
 
 function meta(t: Term): TermMeta {
   const { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens } = t;
-  const { queued, draft, unattended, report, role, gate, interrupted } = t;
-  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, draft, unattended, report, role, gate, interrupted };
+  const { queued, draft, unattended, report, role, parentId, gate, interrupted } = t;
+  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, draft, unattended, report, role, parentId, gate, interrupted };
 }
 
 const label = (t: TermMeta) => t.name || t.title || 'New session';
@@ -131,17 +133,24 @@ export class PtyManager {
         const typed = t.typed || t.retype;
         if (!resumes && !draft && !typed) return [];
         const state = { status: t.status, asking: t.asking, error: Boolean(t.error) };
-        return [{ projectPath: t.projectPath, sessionId: resumes ? t.sessionId : undefined, role: t.role, state, draft, typed }];
+        const parentSession = t.parentId ? this.terms.get(t.parentId)?.sessionId : undefined;
+        return [{ projectPath: t.projectPath, sessionId: resumes ? t.sessionId : undefined, role: t.role, parentSession, state, draft, typed }];
       });
   }
 
-  /** Brings back a session saved at the last quit. */
-  reopen(saved: SavedSession): TermMeta {
-    const term = this.terms.get(this.open(saved.projectPath, saved.sessionId, saved.role).id)!;
-    term.restore = saved.state;
-    term.draft = saved.draft;
-    term.retype = saved.typed;
-    return meta(term);
+  /** Brings back the sessions saved at the last quit, each under the overseer that started it. */
+  reopenAll(list: SavedSession[]): void {
+    const opened = list.map((saved) => {
+      const term = this.terms.get(this.open(saved.projectPath, saved.sessionId, saved.role).id)!;
+      term.restore = saved.state;
+      term.draft = saved.draft;
+      term.retype = saved.typed;
+      return term;
+    });
+    list.forEach((saved, i) => {
+      if (!saved.parentSession) return;
+      opened[i].parentId = opened.find((t) => t.role === 'overseer' && t.sessionId === saved.parentSession)?.id;
+    });
   }
 
   /** Returns whether the text changed. */
@@ -154,7 +163,7 @@ export class PtyManager {
     return true;
   }
 
-  open(dir: string, sessionId?: string, role?: 'overseer'): TermMeta {
+  open(dir: string, sessionId?: string, role?: 'overseer', parentId?: string): TermMeta {
     // One spelling per folder, so sessions group together whichever way the path arrived.
     const projectPath = path.resolve(dir);
     const wc = this.opts.webContents();
@@ -213,6 +222,7 @@ export class PtyManager {
       asking: false,
       lastHookAt: 0,
       role,
+      parentId,
       fresh: !sessionId
     };
     this.terms.set(id, term);
@@ -223,7 +233,8 @@ export class PtyManager {
         const cmd = term.bootCommand;
         term.bootCommand = null;
         setTimeout(() => {
-          if (!term.exited) proc.write(cmd + '\r');
+          // Ctrl+U first: a key typed into the shell before now would otherwise prefix the command.
+          if (!term.exited) proc.write('\x15' + cmd + '\r');
         }, 60);
       }
       term.queue.push(data);

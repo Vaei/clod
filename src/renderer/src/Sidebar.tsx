@@ -3,7 +3,7 @@ import { TurnDetail } from './Elapsed';
 import { StatusGlyph } from './StatusGlyph';
 import { baseName, label, needsYou, statusText, type Prefs, type TermMeta } from './types';
 
-type Drag = { kind: 'term'; id: string; project: string } | { kind: 'group'; project: string };
+type Drag = { kind: 'term'; id: string; project: string; parent?: string } | { kind: 'group'; project: string };
 type Drop = { key: string; after: boolean } | null;
 
 type Props = {
@@ -54,6 +54,9 @@ export function Sidebar(props: Props): JSX.Element {
     copiedTimer.current = window.setTimeout(() => setCopiedId(null), 1400);
   };
 
+  const parentOf = (t: TermMeta) => (t.parentId ? terms.find((p) => p.id === t.parentId && p.role === 'overseer') : undefined);
+  const childrenOf = (overseer: TermMeta) => terms.filter((t) => t.parentId === overseer.id);
+
   const groups = [...props.projects];
   for (const t of terms) if (!groups.some((g) => same(g, t.projectPath))) groups.push(t.projectPath);
 
@@ -79,6 +82,7 @@ export function Sidebar(props: Props): JSX.Element {
           const local = terms.filter((t) => same(t.projectPath, project));
           const groupKey = `g:${project}`;
           const waiting = local.filter(needsYou).length;
+          const top = local.filter((t) => !parentOf(t));
 
           return (
             <section className="group" key={project}>
@@ -149,85 +153,39 @@ export function Sidebar(props: Props): JSX.Element {
 
               {open && (
                 <div className="group-body">
-                  {local.map((t) => {
-                    const dropClass = drop?.key === t.id ? (drop.after ? ' drop-after' : ' drop-before') : '';
-                    return (
-                      <div
-                        key={t.id}
-                        className={`row status-row-${props.background[t.id] && !needsYou(t) ? 'background' : rowState(t)}${t.id === activeId ? ' selected' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
-                        onClick={() => props.onSelect(t.id)}
-                        onMouseDown={(e) => {
-                          // Stops Chromium's middle-click autoscroll.
-                          if (e.button === 1) e.preventDefault();
-                        }}
-                        onAuxClick={(e) => {
-                          if (e.button !== 1) return;
-                          e.preventDefault();
-                          props.onClose(t.id);
-                        }}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          copySessionId(t);
-                        }}
-                        draggable={renamingId !== t.id}
-                        onDragStart={(e) => {
-                          e.dataTransfer.effectAllowed = 'move';
-                          setDrag({ kind: 'term', id: t.id, project });
-                        }}
-                        onDragOver={(e) => {
-                          if (drag?.kind !== 'term' || drag.id === t.id || !same(drag.project, project)) return;
-                          e.preventDefault();
-                          setDrop({ key: t.id, after: overHalf(e) });
-                        }}
-                        onDrop={(e) => {
-                          if (drag?.kind === 'term' && drop) props.onMoveTerm(drag.id, t.id, drop.after);
-                          e.preventDefault();
-                          endDrag();
+                  {top.map((t) => {
+                    const children = childrenOf(t);
+                    if (t.role !== 'overseer' || !children.length) return renderRow(t, project);
+                    const key = `overseer:${project}`;
+                    const unfolded = !collapsed[key] || children.some((c) => c.id === activeId);
+                    const childWaiting = children.filter(needsYou).length;
+                    const lead = (
+                      <button
+                        className={`row-fold${unfolded ? ' open' : ''}`}
+                        title={unfolded ? 'Hide the sessions it started' : 'Show the sessions it started'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onToggle(key);
                         }}
                       >
-                        <StatusGlyph term={t} background={props.background[t.id]} />
-                        <div className="row-main">
-                          {renamingId === t.id ? (
-                            <RenameField
-                              initial={label(t)}
-                              onDone={(name) => props.onRename(null, name)}
-                              onCancel={() => props.onRename(null)}
-                            />
-                          ) : (
-                            <div
-                              className="row-title"
-                              title={`${label(t)}\nDouble-click or F2 to rename. Right-click to copy the session ID.`}
-                              onDoubleClick={(e) => {
-                                e.stopPropagation();
-                                props.onRename(t.id);
-                              }}
-                            >
-                              {label(t)}
-                            </div>
-                          )}
-                          <div className="row-meta">
-                            {copiedId === t.id ? (
-                              'Session ID copied'
-                            ) : (
-                              <>
-                                {statusText(t, terms, props.background[t.id])}
-                                <TurnDetail term={t} prefs={props.prefs} />
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <button
-                          className="row-close"
-                          title="Close session (Ctrl+W, or middle-click the row)"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            props.onClose(t.id);
-                          }}
-                        >
-                          <svg viewBox="0 0 12 12" width="10" height="10">
-                            <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.4" fill="none" />
-                          </svg>
-                        </button>
+                        <svg className={`chevron${unfolded ? ' open' : ''}`} viewBox="0 0 12 12" width="10" height="10">
+                          <path d="M4 2.5L8 6l-4 3.5" stroke="currentColor" strokeWidth="1.4" fill="none" />
+                        </svg>
+                      </button>
+                    );
+                    const tail = (
+                      <span
+                        className="row-count"
+                        title={`${children.length} ${children.length === 1 ? 'session' : 'sessions'} started by the overseer`}
+                      >
+                        {!unfolded && childWaiting > 0 && <span className="status status-waiting" title={`${childWaiting} need you`} />}
+                        {children.length}
+                      </span>
+                    );
+                    return (
+                      <div key={t.id} className="folder">
+                        {renderRow(t, project, { lead, tail })}
+                        {unfolded && <div className="folder-body">{children.map((c) => renderRow(c, project))}</div>}
                       </div>
                     );
                   })}
@@ -274,6 +232,91 @@ export function Sidebar(props: Props): JSX.Element {
       </div>
     </aside>
   );
+
+  function renderRow(t: TermMeta, project: string, folder?: { lead: JSX.Element; tail: JSX.Element }): JSX.Element {
+    const dropClass = drop?.key === t.id ? (drop.after ? ' drop-after' : ' drop-before') : '';
+    const parent = parentOf(t)?.id;
+    const state = props.background[t.id] && !needsYou(t) ? 'background' : rowState(t);
+    return (
+      <div
+        key={t.id}
+        className={`row status-row-${state}${t.id === activeId ? ' selected' : ''}${folder ? ' folder-row' : ''}${parent ? ' child' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
+        onClick={() => props.onSelect(t.id)}
+        onMouseDown={(e) => {
+          // Stops Chromium's middle-click autoscroll.
+          if (e.button === 1) e.preventDefault();
+        }}
+        onAuxClick={(e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          props.onClose(t.id);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          copySessionId(t);
+        }}
+        draggable={renamingId !== t.id}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'move';
+          setDrag({ kind: 'term', id: t.id, project, parent });
+        }}
+        onDragOver={(e) => {
+          // Reordering stays among siblings: top level, or the sessions under one overseer.
+          if (drag?.kind !== 'term' || drag.id === t.id || !same(drag.project, project) || drag.parent !== parent) return;
+          e.preventDefault();
+          setDrop({ key: t.id, after: overHalf(e) });
+        }}
+        onDrop={(e) => {
+          if (drag?.kind === 'term' && drop) props.onMoveTerm(drag.id, t.id, drop.after);
+          e.preventDefault();
+          endDrag();
+        }}
+      >
+        {folder?.lead}
+        <StatusGlyph term={t} background={props.background[t.id]} />
+        <div className="row-main">
+          {renamingId === t.id ? (
+            <RenameField initial={label(t)} onDone={(name) => props.onRename(null, name)} onCancel={() => props.onRename(null)} />
+          ) : (
+            <div
+              className="row-title"
+              title={`${label(t)}
+Double-click or F2 to rename. Right-click to copy the session ID.`}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                props.onRename(t.id);
+              }}
+            >
+              {label(t)}
+            </div>
+          )}
+          <div className="row-meta">
+            {copiedId === t.id ? (
+              'Session ID copied'
+            ) : (
+              <>
+                {statusText(t, terms, props.background[t.id])}
+                <TurnDetail term={t} prefs={props.prefs} />
+              </>
+            )}
+          </div>
+        </div>
+        {folder?.tail}
+        <button
+          className="row-close"
+          title="Close session (Ctrl+W, or middle-click the row)"
+          onClick={(e) => {
+            e.stopPropagation();
+            props.onClose(t.id);
+          }}
+        >
+          <svg viewBox="0 0 12 12" width="10" height="10">
+            <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.4" fill="none" />
+          </svg>
+        </button>
+      </div>
+    );
+  }
 }
 
 export function RenameField({

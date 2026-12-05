@@ -23,6 +23,8 @@ export type TermMeta = {
   /** Decisions to show you: set when unattended is turned off or the session finishes. */
   report?: string[];
   role?: 'overseer';
+  /** The overseer that started this session; the sidebar nests it there. */
+  parentId?: string;
   /** It was working when Clod closed, so the task stopped part way. */
   interrupted?: boolean;
   /** Why a shell command is held back by build or perf coordination. */

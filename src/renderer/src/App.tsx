@@ -102,7 +102,8 @@ export function App(): JSX.Element {
 
   const adopt = useCallback((term: TermMeta) => {
     setTerms((prev) => insertGrouped(prev, term));
-    setActiveId(term.id);
+    // An overseer starting a session should not pull you away from what you are looking at.
+    if (!term.parentId) setActiveId(term.id);
   }, []);
 
   const commitOrder = useCallback((next: TermMeta[]) => {

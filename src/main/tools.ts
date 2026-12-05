@@ -78,7 +78,7 @@ function lockTools(gate: Gate, termId: string): Tool[] {
   ];
 }
 
-function overseerTools(ptys: PtyManager, self: TermMeta, open: (dir: string) => TermMeta): Tool[] {
+function overseerTools(ptys: PtyManager, self: TermMeta, open: (dir: string, parentId?: string) => TermMeta): Tool[] {
   return [
     {
       name: 'list_sessions',
@@ -139,7 +139,7 @@ function overseerTools(ptys: PtyManager, self: TermMeta, open: (dir: string) => 
       description: 'Start a new Claude session in this project, optionally with a first prompt.',
       inputSchema: { type: 'object', properties: { prompt: str('First prompt, optional') } },
       run: (a) => {
-        const term = open(self.projectPath);
+        const term = open(self.projectPath, self.id);
         if (a.prompt) ptys.queueWhenReady(term.id, String(a.prompt));
         return `Started ${term.id}.`;
       }
@@ -228,7 +228,7 @@ export function toolsFor(
   gate: Gate,
   watch: UnrealWatch,
   agentLocks: boolean,
-  open: (dir: string) => TermMeta,
+  open: (dir: string, parentId?: string) => TermMeta,
   notes: NotesAccess
 ): Tool[] {
   const self = ptys.list().find((t) => t.id === termId);

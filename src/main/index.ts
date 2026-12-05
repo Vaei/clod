@@ -114,7 +114,8 @@ function readOpen(): SavedSession[] {
       ...e,
       sessionId: typeof e.sessionId === 'string' ? e.sessionId : undefined,
       draft: typeof e.draft === 'string' ? e.draft : undefined,
-      typed: typeof e.typed === 'string' ? e.typed : undefined
+      typed: typeof e.typed === 'string' ? e.typed : undefined,
+      parentSession: typeof e.parentSession === 'string' ? e.parentSession : undefined
     }));
 }
 
@@ -164,7 +165,7 @@ function startServer(): Promise<number> {
       if (mcp) {
         if (req.headers.authorization !== `Bearer ${mcpToken}`) return void res.writeHead(401).end();
         if (req.method !== 'POST') return void res.writeHead(405).end();
-        handleMcp(req, res, body, toolsFor(mcp[1], ptys, gate, watch, prefs.coordination.agentLocks, (dir) => openAndShow(dir), notes));
+        handleMcp(req, res, body, toolsFor(mcp[1], ptys, gate, watch, prefs.coordination.agentLocks, openAndShow, notes));
         return;
       }
       let reply: unknown = null;
@@ -216,8 +217,8 @@ function writeMcpConfig(termId: string): string {
   return dataFile(name);
 }
 
-function openAndShow(dir: string, role?: 'overseer'): TermMeta {
-  const term = ptys.open(dir, undefined, role);
+function openAndShow(dir: string, parentId?: string): TermMeta {
+  const term = ptys.open(dir, undefined, undefined, parentId);
   if (win && rendererReady) win.webContents.send('terminal:opened', term);
   return term;
 }
@@ -454,7 +455,7 @@ ${OVERSEER_PROMPT}`);
 
   ipcMain.handle('launch:take', () => {
     if (!restored) {
-      for (const e of readOpen()) if (fs.existsSync(e.projectPath)) ptys.reopen(e);
+      ptys.reopenAll(readOpen().filter((e) => fs.existsSync(e.projectPath)));
     }
     rendererReady = true;
     restored = true;
