@@ -104,6 +104,8 @@ export type ConfirmRequest = {
 export type ClodApi = {
   listTerminals: () => Promise<TermMeta[]>;
   openTerminal: (opts: OpenOptions) => Promise<TermMeta>;
+  /** Resumes the most recently closed session; null when none is left to reopen. */
+  reopenClosed: () => Promise<TermMeta | null>;
   pickProject: () => Promise<TermMeta | null>;
   takeLaunch: () => Promise<TermMeta[]>;
   input: (id: string, data: string) => void;

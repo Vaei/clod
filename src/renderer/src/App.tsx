@@ -196,6 +196,14 @@ export function App(): JSX.Element {
     [adopt]
   );
 
+  const reopenClosed = useCallback(async () => {
+    const term = await api.reopenClosed();
+    if (!term) return;
+    adopt(term);
+    setActiveId(term.id);
+    api.reorder(insertGrouped(termsRef.current, term).map((t) => t.id));
+  }, [adopt]);
+
   const close = useCallback((id: string) => {
     api.close(id);
     setTerms((prev) => {
@@ -336,6 +344,12 @@ export function App(): JSX.Element {
         setRenaming({ id: activeId, where: 'title' });
         return;
       }
+      if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        e.stopPropagation();
+        void reopenClosed();
+        return;
+      }
       if (!e.ctrlKey || e.altKey || e.shiftKey) return;
       const key = e.key.toLowerCase();
       if (key === 'pagedown' || key === 'pageup') {
@@ -356,7 +370,7 @@ export function App(): JSX.Element {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [activeId, confirmClose, cycle, openNew, toggleNotes]);
+  }, [activeId, confirmClose, cycle, openNew, reopenClosed, toggleNotes]);
 
   const active = terms.find((t) => t.id === activeId) ?? null;
 

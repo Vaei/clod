@@ -10,6 +10,7 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 const api: ClodApi = {
   listTerminals: () => ipcRenderer.invoke('terminals:list') as Promise<TermMeta[]>,
   openTerminal: (opts: OpenOptions) => ipcRenderer.invoke('terminals:open', opts) as Promise<TermMeta>,
+  reopenClosed: () => ipcRenderer.invoke('terminals:reopen-closed') as Promise<TermMeta | null>,
   pickProject: () => ipcRenderer.invoke('project:pick') as Promise<TermMeta | null>,
   takeLaunch: () => ipcRenderer.invoke('launch:take') as Promise<TermMeta[]>,
   input: (id, data) => ipcRenderer.send('terminals:input', { id, data }),

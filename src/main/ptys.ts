@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import * as pty from 'node-pty';
 import type { TermMeta } from '../shared/types';
@@ -15,6 +16,7 @@ const HIGH_WATER = 4 * 1024 * 1024;
 const LOW_WATER = 512 * 1024;
 const COALESCE_MS = 8;
 const TITLE_POLL_MS = 2000;
+const MAX_CLOSED = 20;
 
 // Set when Clod itself runs inside a Claude session; a child Claude would treat itself as nested.
 const INHERITED_CLAUDE_VARS = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SSE_PORT'];
@@ -124,6 +126,8 @@ const SUBMIT_DELAY_MS = 150;
 
 export class PtyManager {
   private terms = new Map<string, Term>();
+  /** Sessions closed since launch, newest last, for reopenClosed. */
+  private closed: SavedSession[] = [];
 
   constructor(private opts: Options) {
     setInterval(() => this.pollTitles(), TITLE_POLL_MS);
@@ -137,16 +141,31 @@ export class PtyManager {
   resumable(exists: (file: string) => boolean): SavedSession[] {
     return [...this.terms.values()]
       .filter((t) => t.status !== 'ended' && t.status !== 'exited')
-      .flatMap((t) => {
-        // A resumed session has no transcript path until its first hook, which can take seconds.
-        const resumes = Boolean(t.sessionId && (t.transcriptPath ? exists(t.transcriptPath) : !t.fresh));
-        const draft = t.queued?.prompt ?? t.draft;
-        const typed = t.typed || t.retype;
-        if (!resumes && !draft && !typed) return [];
-        const state = { status: t.status, asking: t.asking, error: Boolean(t.error) };
-        const parentSession = t.parentId ? this.terms.get(t.parentId)?.sessionId : undefined;
-        return [{ projectPath: t.projectPath, sessionId: resumes ? t.sessionId : undefined, role: t.role, parentSession, state, draft, typed }];
-      });
+      .flatMap((t) => this.saved(t, exists) ?? []);
+  }
+
+  private saved(t: Term, exists: (file: string) => boolean): SavedSession | undefined {
+    // A resumed session has no transcript path until its first hook, which can take seconds.
+    const resumes = Boolean(t.sessionId && (t.transcriptPath ? exists(t.transcriptPath) : !t.fresh));
+    const draft = t.queued?.prompt ?? t.draft;
+    const typed = t.typed || t.retype;
+    if (!resumes && !draft && !typed) return undefined;
+    const state = { status: t.status, asking: t.asking, error: Boolean(t.error) };
+    const parentSession = t.parentId ? this.terms.get(t.parentId)?.sessionId : undefined;
+    return { projectPath: t.projectPath, sessionId: resumes ? t.sessionId : undefined, role: t.role, parentSession, state, draft, typed };
+  }
+
+  /** Brings back the most recently closed session, under its overseer if that is still open. */
+  reopenClosed(): TermMeta | undefined {
+    const saved = this.closed.pop();
+    if (!saved) return undefined;
+    const parentId = saved.parentSession
+      ? [...this.terms.values()].find((t) => t.role === 'overseer' && t.sessionId === saved.parentSession)?.id
+      : undefined;
+    const term = this.terms.get(this.open(saved.projectPath, saved.sessionId, saved.role, parentId).id)!;
+    term.draft = saved.draft;
+    term.retype = saved.typed;
+    return meta(term);
   }
 
   /** Brings back the sessions saved at the last quit, each under the overseer that started it. */
@@ -556,9 +575,11 @@ export class PtyManager {
     }
   }
 
-  close(id: string): void {
+  close(id: string, remember = true): void {
     const term = this.terms.get(id);
     if (!term) return;
+    const saved = remember ? this.saved(term, fs.existsSync) : undefined;
+    if (saved) this.closed = [...this.closed, { ...saved, state: undefined }].slice(-MAX_CLOSED);
     this.terms.delete(id);
     if (term.timer) clearTimeout(term.timer);
     this.settleQueues(meta(term), null);
@@ -573,7 +594,7 @@ export class PtyManager {
   }
 
   killAll(): void {
-    for (const id of [...this.terms.keys()]) this.close(id);
+    for (const id of [...this.terms.keys()]) this.close(id, false);
   }
 
   /** ConPTY can leave the shell's children behind, so the whole tree goes. */

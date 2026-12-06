@@ -462,6 +462,12 @@ ${OVERSEER_PROMPT}`);
     return ptys.open(opts.projectPath, opts.sessionId);
   });
 
+  ipcMain.handle('terminals:reopen-closed', () => {
+    const term = ptys.reopenClosed();
+    if (term) saveOpen();
+    return term ?? null;
+  });
+
   ipcMain.handle('project:pick', async () => {
     if (!win) return null;
     const result = await dialog.showOpenDialog(win, {
