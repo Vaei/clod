@@ -109,6 +109,14 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.9.0 (2026-12-07)
+
+- Ctrl+Shift+T reopens the last session you closed, with its conversation and any unsent prompt.
+- Sessions an overseer starts appear under it in the sidebar, including after a restart, and opening one no longer switches you away from what you're doing.
+- Click a `file:///` link in the terminal to open the file.
+- A partial path Claude prints opens the file it edited or read with that name, and paths also resolve against the folder Claude is working in.
+- Mouse clicks no longer type stray characters at the shell prompt after a program exits without cleaning up.
+
 ### 0.8.2 (2026-12-04)
 
 - Shift+Enter in the middle of a numbered list renumbers the items below the new one.
