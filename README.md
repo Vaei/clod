@@ -72,6 +72,7 @@ You need Windows, [Git for Windows](https://git-scm.com/download/win) installed 
 | Clear what you've typed | Ctrl+Shift+Backspace |
 | New line in Claude's prompt | Shift+Enter. After a `1.`, `-`, `*` or `•` item it starts the next item; on an empty item it ends the list |
 | Jump between the prompts you sent | Alt+PgUp and Alt+PgDn. The prompt whose reply you're reading stays pinned at the top; click it to scroll back to it |
+| Find text in a session | Ctrl+F. Enter steps to older matches, Shift+Enter to newer ones, Esc closes. Clod runs Claude without its fullscreen view so the whole session stays searchable. The Preferences setting **Keep all output in the terminal's scrollback** turns that off |
 | Keep text to copy, or prompts for later | **Notes** in the title bar, or Ctrl+Shift+N. **Shared** tabs are seen by every session and kept until you delete them; the others belong to the session. Sessions put text you'll paste elsewhere here with `write_note` |
 | Run a prompt after another session finishes | **Queue prompt** in the title bar, pick the session to wait for, Ctrl+Enter |
 | Let Claude decide instead of asking | **Unattended** in the title bar. Its decisions are listed when you turn it off or it finishes |

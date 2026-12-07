@@ -15,6 +15,7 @@
     "icon": "python scripts/icon.py"
   },
   "dependencies": {
+    "@xterm/addon-search": "^0.15.0",
     "node-pty": "^1.0.0"
   },
   "devDependencies": {

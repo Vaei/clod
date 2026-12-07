@@ -55,6 +55,8 @@ export type Prefs = {
   continueLists: boolean;
   /** The prompt whose reply is in view stays pinned at the top of the terminal. */
   pinPrompt: boolean;
+  /** Claude prints into the terminal's scrollback instead of its fullscreen view, so find and prompt jumps reach all of it. */
+  classicTui: boolean;
   /** Runs Claude and Clod above normal priority so typing keeps up while builds load the CPU. */
   boostPriority: boolean;
   /** Look on GitHub for a newer tagged version. */

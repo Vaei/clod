@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
 import { fileUrlPath, linkClicks, pathLinks } from './pathLinks';
 import { clearInput, deleteSelection, promptInput, promptText } from './promptEdit';
 import { tidyCopy } from './tidyCopy';
@@ -33,7 +34,18 @@ const THEME = {
   brightWhite: '#e7eaf0'
 };
 
-type Entry = { term: Terminal; fit: FitAddon; el: HTMLDivElement };
+type Entry = { term: Terminal; fit: FitAddon; search: SearchAddon; el: HTMLDivElement };
+
+const FIND: ISearchOptions = {
+  decorations: {
+    matchBackground: '#4a4230',
+    matchBorder: '#4a4230',
+    matchOverviewRuler: '#8a7440',
+    activeMatchBackground: '#9a7f3e',
+    activeMatchBorder: '#eccf8c',
+    activeMatchColorOverviewRuler: '#eccf8c'
+  }
+};
 
 const screens = new Map<string, Terminal>();
 const SPINNER_TOKENS = /\d+s\s*·\s*[↓↑]?\s*([\d.]+)(k?)\s*tokens/;
@@ -350,6 +362,11 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
   tidyCopies = tidy;
   const [copied, setCopied] = useState(0);
   const [pinned, setPinned] = useState<Pinned | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<{ index: number; count: number } | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const findRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const onCopied = () => setCopied((n) => n + 1);
@@ -389,6 +406,8 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
         smoothScrollDuration: 0,
         fastScrollSensitivity: 5,
         windowsPty: { backend: 'conpty' },
+        // Search highlights are decorations, which xterm still marks as proposed API.
+        allowProposedApi: true,
         // xterm's own handler navigates a blank window, which the main process denies.
         linkHandler: {
           activate: (e, url) => {
@@ -404,6 +423,8 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
 
       const fit = new FitAddon();
       term.loadAddon(fit);
+      const search = new SearchAddon();
+      term.loadAddon(search);
       term.open(el);
 
       try {
@@ -421,7 +442,8 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
 
       let copyTimer = 0;
       term.onSelectionChange(() => {
-        if (!copyOnSelectRef.current) return;
+        // Find selects each match it lands on; that should not overwrite the clipboard.
+        if (!copyOnSelectRef.current || document.activeElement?.closest('.find-bar')) return;
         // Selection changes on every mouse move of a drag; copy once it settles.
         window.clearTimeout(copyTimer);
         copyTimer = window.setTimeout(() => {
@@ -434,7 +456,7 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
         api.terminalMenu(t.id, term.hasSelection());
       });
 
-      mapRef.current.set(t.id, { term, fit, el });
+      mapRef.current.set(t.id, { term, fit, search, el });
       screens.set(t.id, term);
 
       const queued = pendingRef.current.get(t.id);
@@ -549,6 +571,58 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
     };
   }, [activeId, pinPrompt, terms]);
 
+  const activeEntry = () => (activeId ? mapRef.current.get(activeId) : undefined);
+
+  // Ctrl+F from the terminal or the window chrome; the notes editor and other fields keep their own.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== 'f') return;
+      const field = (e.target as HTMLElement).closest?.('input, textarea, select, .cm-editor');
+      if (field && !field.classList.contains('xterm-helper-textarea') && field !== findRef.current) return;
+      if (!activeId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setFinding(true);
+      requestAnimationFrame(() => findRef.current?.select());
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [activeId]);
+
+  // Searches from the bottom up, since the newest output is what you are most likely after.
+  useEffect(() => {
+    const entry = activeEntry();
+    if (!finding || !entry) return;
+    setFullscreen(entry.term.buffer.active.type === 'alternate');
+    const buffer = entry.term.buffer.onBufferChange((b) => setFullscreen(b.type === 'alternate'));
+    const results = entry.search.onDidChangeResults(({ resultIndex, resultCount }) =>
+      setFound({ index: resultIndex, count: resultCount })
+    );
+    if (query) entry.search.findPrevious(query, { ...FIND, incremental: true });
+    else {
+      entry.search.clearDecorations();
+      setFound(null);
+    }
+    return () => {
+      results.dispose();
+      buffer.dispose();
+      entry.search.clearDecorations();
+    };
+  }, [finding, query, activeId]);
+
+  const step = (up: boolean) => {
+    const entry = activeEntry();
+    if (!entry || !query) return;
+    if (up) entry.search.findPrevious(query, FIND);
+    else entry.search.findNext(query, FIND);
+  };
+
+  const closeFind = () => {
+    setFinding(false);
+    setFound(null);
+    activeEntry()?.term.focus();
+  };
+
   const jumpToPinned = () => {
     const term = activeId ? mapRef.current.get(activeId)?.term : undefined;
     if (!term || !pinned) return;
@@ -563,6 +637,50 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
           <span className="pinned-mark">❯</span>
           {pinned.text}
         </button>
+      )}
+      {finding && activeId && (
+        <div className={`find-bar${pinned ? ' below-pin' : ''}`}>
+          <input
+            ref={findRef}
+            className="find-input"
+            value={query}
+            placeholder="Find"
+            spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                step(!e.shiftKey);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                closeFind();
+              }
+            }}
+          />
+          <span className="find-count">
+            {!query || !found ? '' : found.count === 0 ? 'No results' : found.index < 0 ? `${found.count}+` : `${found.index + 1} of ${found.count}`}
+          </span>
+          <button type="button" className="find-button" title="Older match (Enter)" disabled={!found?.count} onClick={() => step(true)}>
+            <svg viewBox="0 0 12 12" width="12" height="12">
+              <path d="M3 7.5 6 4.5l3 3" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <button type="button" className="find-button" title="Newer match (Shift+Enter)" disabled={!found?.count} onClick={() => step(false)}>
+            <svg viewBox="0 0 12 12" width="12" height="12">
+              <path d="M3 4.5 6 7.5l3-3" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <button type="button" className="find-button" title="Close (Esc)" onClick={closeFind}>
+            <svg viewBox="0 0 12 12" width="12" height="12">
+              <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          </button>
+          {fullscreen && (
+            <div className="find-note">
+              Claude's fullscreen view: only what's on screen can be found. Turn on scrollback in Preferences, then start a new session.
+            </div>
+          )}
+        </div>
       )}
       {copied > 0 && (
         <div key={copied} className="copy-toast" role="status">

@@ -224,6 +224,16 @@ export function PrefsPanel({
                 </label>
               </div>
               <div className="pref-row">
+                <label className="pref-check" title="Claude's fullscreen view keeps only the current screen in the terminal, so Ctrl+F and Alt+PgUp cannot reach anything above it. Applies to sessions started after the change">
+                  <input
+                    type="checkbox"
+                    checked={prefs.classicTui}
+                    onChange={(e) => onChange({ ...prefs, classicTui: e.target.checked })}
+                  />
+                  Keep all output in the terminal's scrollback, so Ctrl+F can search it
+                </label>
+              </div>
+              <div className="pref-row">
                 <label className="pref-check">
                   <input
                     type="checkbox"

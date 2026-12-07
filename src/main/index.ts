@@ -75,6 +75,7 @@ const DEFAULT_PREFS: Prefs = {
   confirmLinks: true,
   continueLists: true,
   pinPrompt: true,
+  classicTui: true,
   boostPriority: true,
   checkUpdates: true,
   coordination: { enabled: true, insights: true, gameRuns: true, editorBlocksBuilds: true, agentLocks: true, closeHung: true },
@@ -202,7 +203,7 @@ function writeHookSettings(): string {
     { matcher: 'AskUserQuestion', hooks: [hook] },
     { matcher: 'Bash|PowerShell', hooks: [gateHook] }
   ];
-  writeJson('claude-hooks.json', { hooks });
+  writeJson('claude-hooks.json', prefs.classicTui ? { hooks, tui: 'default' } : { hooks });
   return dataFile('claude-hooks.json');
 }
 
@@ -564,8 +565,10 @@ ${OVERSEER_PROMPT}`);
   ipcMain.handle('prefs:get', () => prefs);
   ipcMain.handle('prefs:set', (_event, next: Prefs) => {
     if (next.boostPriority && !prefs.boostPriority) applyPriority(next);
+    const tuiChanged = next.classicTui !== prefs.classicTui;
     prefs = next;
     writeJson('prefs.json', prefs);
+    if (tuiChanged) writeHookSettings();
   });
 
   ipcMain.on('terminal:menu', (event, { id, hasSelection }: { id: string; hasSelection: boolean }) => {
