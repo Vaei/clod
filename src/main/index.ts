@@ -4,6 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { Gate } from './gate';
 import { boostClaude, boostSelf } from './priority';
 import { handleMcp } from './mcp';
@@ -368,8 +369,24 @@ const RUNNABLE = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr
 
 /** Opens with the file's default app; anything Windows would run instead is shown in Explorer. */
 function openPath(fullPath: string): void {
-  if (RUNNABLE.test(fullPath)) shell.showItemInFolder(fullPath);
-  else void shell.openPath(fullPath);
+  if (RUNNABLE.test(fullPath)) {
+    shell.showItemInFolder(fullPath);
+    return;
+  }
+  void fs.promises.stat(fullPath).then(
+    (stat) => (stat.isDirectory() ? openFolder(fullPath) : void shell.openPath(fullPath)),
+    () => undefined
+  );
+}
+
+/** Electron opens folders with the "explore" verb, which always means Explorer; this uses the default verb, so a replacement file manager gets it. */
+function openFolder(fullPath: string): void {
+  spawn('cmd.exe', ['/d', '/s', '/c', `start "" "${fullPath}"`], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    windowsVerbatimArguments: true
+  }).unref();
 }
 
 // Errors before the window exists would otherwise leave a windowless process with no trace.
