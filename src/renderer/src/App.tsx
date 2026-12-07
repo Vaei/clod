@@ -218,16 +218,23 @@ export function App(): JSX.Element {
     });
   }, []);
 
+  const kept = useCallback((t: TermMeta) => Boolean(t.favourite) && prefsRef.current?.keepStarred !== false, []);
+
   const confirmClose = useCallback(
     async (id: string) => {
       const term = termsRef.current.find((t) => t.id === id);
+      if (term && kept(term)) {
+        const unstar = await ask({ title: `Unstar ${label(term)} to close it`, detail: 'Starred sessions stay open.', confirm: 'Unstar' });
+        if (unstar) api.setFavourite(id, false);
+        return;
+      }
       if (term?.status === 'working') {
         const ok = await ask({ title: `Close ${label(term)}?`, detail: 'It is still working.', confirm: 'Close', danger: true });
         if (!ok) return;
       }
       close(id);
     },
-    [ask, close]
+    [ask, close, kept]
   );
 
   const openLink = useCallback(
@@ -309,21 +316,31 @@ export function App(): JSX.Element {
 
   const closeProject = useCallback(
     async (project: string) => {
-      const sessions = termsRef.current.filter((t) => same(t.projectPath, project));
+      const local = termsRef.current.filter((t) => same(t.projectPath, project));
+      const sessions = local.filter((t) => !kept(t));
+      const starred = local.length - sessions.length;
       const busy = sessions.filter((t) => t.status === 'working').length;
+      if (!sessions.length && starred) {
+        await ask({ title: 'Unstar its sessions to close this project', detail: 'Starred sessions stay open.', confirm: 'OK' });
+        return;
+      }
       if (sessions.length) {
+        const notes = [
+          busy ? `${busy} ${busy === 1 ? 'is' : 'are'} still working.` : '',
+          starred ? `${starred} starred ${starred === 1 ? 'session stays' : 'sessions stay'} open.` : ''
+        ].filter(Boolean);
         const ok = await ask({
           title: `Close ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} in this project?`,
-          detail: busy ? `${busy} ${busy === 1 ? 'is' : 'are'} still working.` : undefined,
+          detail: notes.join(' ') || undefined,
           confirm: 'Close',
           danger: busy > 0
         });
         if (!ok) return;
         for (const t of sessions) close(t.id);
       }
-      saveProjects((projectsRef.current ?? []).filter((p) => !same(p, project)));
+      if (!starred) saveProjects((projectsRef.current ?? []).filter((p) => !same(p, project)));
     },
-    [ask, close, saveProjects]
+    [ask, close, kept, saveProjects]
   );
 
   useEffect(() => {
@@ -383,6 +400,7 @@ export function App(): JSX.Element {
       else if (action === 'rename') setRenaming({ id, where: 'title' });
       else if (action === 'queue') setQueueOpen(true);
       else if (action === 'unattended') api.setUnattended(id, !term.unattended);
+      else if (action === 'favourite') api.setFavourite(id, !term.favourite);
       else if (action === 'close') void confirmClose(id);
     });
   }, [confirmClose]);

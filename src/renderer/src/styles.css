@@ -342,6 +342,72 @@ button {
   opacity: 1;
 }
 
+.row-star {
+  position: absolute;
+  top: 6px;
+  right: 28px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: #7b818c;
+  opacity: 0;
+}
+
+.row:hover .row-star {
+  opacity: 1;
+}
+
+.row-star:hover {
+  background: #313640;
+  color: #e7eaf0;
+}
+
+.row-star.on {
+  color: #e7eaf0;
+}
+
+.row-marks {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 17px;
+  padding-right: 2px;
+}
+
+.row:hover .row-marks {
+  visibility: hidden;
+}
+
+/* Keeps the title clear of the star and close buttons. */
+.row:hover .row-main {
+  padding-right: 40px;
+}
+
+/* A starred session cannot close, so its star takes the close button's place. */
+.row.kept .row-close {
+  display: none;
+}
+
+.row.kept .row-star {
+  right: 6px;
+}
+
+.row.kept:hover .row-main {
+  padding-right: 18px;
+}
+
+.row-mark {
+  display: grid;
+  place-items: center;
+  color: #8f949e;
+}
+
+.row-mark-star {
+  color: #e7eaf0;
+}
+
 .row-close:hover {
   background: #313640;
   color: #e7eaf0;

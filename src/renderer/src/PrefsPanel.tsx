@@ -207,6 +207,16 @@ export function PrefsPanel({
                 <label className="pref-check">
                   <input
                     type="checkbox"
+                    checked={prefs.keepStarred}
+                    onChange={(e) => onChange({ ...prefs, keepStarred: e.target.checked })}
+                  />
+                  Keep starred sessions open until you unstar them
+                </label>
+              </div>
+              <div className="pref-row">
+                <label className="pref-check">
+                  <input
+                    type="checkbox"
                     checked={prefs.continueLists}
                     onChange={(e) => onChange({ ...prefs, continueLists: e.target.checked })}
                   />

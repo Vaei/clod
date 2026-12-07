@@ -98,6 +98,8 @@ type Options = {
   settingsFile: string;
   hookPort: number;
   names: () => Record<string, string>;
+  /** Session ids starred as favourites. */
+  favourites: () => Set<string>;
   permissionMode: () => string;
   extraEnv: () => Record<string, string>;
   /** Writes the terminal's MCP config and returns its path. */
@@ -113,8 +115,9 @@ let counter = 0;
 
 function meta(t: Term): TermMeta {
   const { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens } = t;
-  const { queued, draft, unattended, report, role, parentId, gate, interrupted } = t;
-  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, draft, unattended, report, role, parentId, gate, interrupted };
+  const { queued, draft, unattended, report, role, parentId, gate, interrupted, favourite } = t;
+  const unsent = Boolean(t.typed || t.retype || (!queued && draft)) || undefined;
+  return { id, projectPath, sessionId, startedAt, status, title, name, error, asking, turnStartedAt, turnTokens, queued, draft, unattended, report, role, parentId, gate, interrupted, favourite, unsent };
 }
 
 const label = (t: TermMeta) => t.name || t.title || 'New session';
@@ -187,9 +190,8 @@ export class PtyManager {
   setTyped(id: string, text: string): boolean {
     const term = this.terms.get(id);
     if (!term || term.typed === text) return false;
-    term.typed = text;
     // The box has text again since the restart, so the saved text was typed back or replaced.
-    if (text) term.retype = undefined;
+    this.update(term, { typed: text, ...(text ? { retype: undefined } : {}) });
     return true;
   }
 
@@ -242,6 +244,7 @@ export class PtyManager {
       startedAt: Date.now(),
       status: 'starting',
       name: sessionId ? this.opts.names()[sessionId] : undefined,
+      favourite: (sessionId && this.opts.favourites().has(sessionId)) || undefined,
       proc,
       wc,
       queue: [],
@@ -292,6 +295,7 @@ export class PtyManager {
       // /clear and /resume switch the session under the same Claude process.
       patch.sessionId = p.session_id;
       patch.name = this.opts.names()[p.session_id];
+      if (this.opts.favourites().has(p.session_id)) patch.favourite = true;
       patch.title = undefined;
       patch.error = false;
     }
@@ -521,6 +525,11 @@ export class PtyManager {
       this.update(t, { queued: undefined });
       this.submit(t, prompt);
     }
+  }
+
+  setFavourite(id: string, on: boolean): void {
+    const term = this.terms.get(id);
+    if (term) this.update(term, { favourite: on || undefined });
   }
 
   rename(id: string, name: string): void {

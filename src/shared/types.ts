@@ -29,6 +29,10 @@ export type TermMeta = {
   interrupted?: boolean;
   /** Why a shell command is held back by build or perf coordination. */
   gate?: string;
+  /** Starred by you, to find it again among many sessions. */
+  favourite?: boolean;
+  /** Text typed in the prompt box, or a prompt kept from the queue, that has not been sent. */
+  unsent?: boolean;
 };
 
 /** Values of Claude's --permission-mode. bypassPermissions is --dangerously-skip-permissions. */
@@ -57,6 +61,8 @@ export type Prefs = {
   pinPrompt: boolean;
   /** Claude prints into the terminal's scrollback instead of its fullscreen view, so find and prompt jumps reach all of it. */
   classicTui: boolean;
+  /** Starred sessions refuse to close until unstarred. */
+  keepStarred: boolean;
   /** Runs Claude and Clod above normal priority so typing keeps up while builds load the CPU. */
   boostPriority: boolean;
   /** Look on GitHub for a newer tagged version. */
@@ -80,7 +86,7 @@ export type Prefs = {
 /** A prompt held until another session finishes a turn. ready: that turn ended, sent once this session is free. */
 export type Queued = { afterId: string; prompt: string; ready: boolean; blocked?: string };
 
-export type MenuAction = 'copy' | 'paste' | 'selectAll' | 'clearInput' | 'copyId' | 'rename' | 'queue' | 'unattended' | 'close';
+export type MenuAction = 'copy' | 'paste' | 'selectAll' | 'clearInput' | 'copyId' | 'rename' | 'queue' | 'unattended' | 'favourite' | 'close';
 
 export type ClipboardContent = { text: string; image: boolean; files: string[] };
 
@@ -122,6 +128,7 @@ export type ClodApi = {
   /** What is typed but unsent in Claude's prompt box. */
   setTyped: (id: string, text: string) => void;
   setUnattended: (id: string, on: boolean) => void;
+  setFavourite: (id: string, on: boolean) => void;
   openOverseer: (projectPath: string) => Promise<TermMeta>;
   dismissReport: (id: string) => void;
   markSeen: (id: string) => void;

@@ -65,6 +65,9 @@ function writeJson(name: string, value: unknown): void {
 }
 
 const names: Record<string, string> = {};
+const favourites = new Set<string>();
+
+const saveFavourites = () => writeJson('favourites.json', [...favourites]);
 
 const DEFAULT_PREFS: Prefs = {
   showElapsed: true,
@@ -77,6 +80,7 @@ const DEFAULT_PREFS: Prefs = {
   continueLists: true,
   pinPrompt: true,
   classicTui: true,
+  keepStarred: true,
   boostPriority: true,
   checkUpdates: true,
   coordination: { enabled: true, insights: true, gameRuns: true, editorBlocksBuilds: true, agentLocks: true, closeHung: true },
@@ -263,7 +267,16 @@ function applyPriority(p: Prefs): void {
   void boostClaude(ptys.shellPids());
 }
 
+/** The star follows the session row through /clear, so it moves to whichever session id the row now has. */
+function storeFavourite(term: TermMeta, prev: TermMeta): void {
+  if (prev.sessionId) favourites.delete(prev.sessionId);
+  if (term.favourite && term.sessionId) favourites.add(term.sessionId);
+  else if (term.sessionId) favourites.delete(term.sessionId);
+  saveFavourites();
+}
+
 function onTermChange(term: TermMeta, prev: TermMeta): void {
+  if (term.favourite !== prev.favourite || (term.favourite && term.sessionId !== prev.sessionId)) storeFavourite(term, prev);
   if (noteOwner(term) !== noteOwner(prev) && notes.store.rekey(noteOwner(prev), noteOwner(term))) notes.changed();
   // A permission prompt pauses before the command runs, so only a turn that really ended lets go of its locks.
   if (prev.status === 'working' && term.status !== 'working' && !term.asking) gate.releaseToolHolds(term.id);
@@ -431,6 +444,8 @@ async function start(): Promise<void> {
   // The default menu's Ctrl+R reload and zoom keys would fire over the terminal.
   Menu.setApplicationMenu(null);
   Object.assign(names, readJson<Record<string, string>>('names.json', {}));
+  const starred = readJson<unknown>('favourites.json', []);
+  if (Array.isArray(starred)) for (const s of starred) if (typeof s === 'string') favourites.add(s);
   prefs = loadPrefs();
 
   const store = new NotesStore(dataFile('notes.json'));
@@ -456,6 +471,7 @@ ${OVERSEER_PROMPT}`);
       if (prefs.boostPriority) void boostClaude([shellPid]);
     },
     names: () => names,
+    favourites: () => favourites,
     permissionMode: () => prefs.permissionMode ?? 'manual',
     extraEnv: (): Record<string, string> => (prefs.hideFeedbackSurvey ? { CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: '1' } : {}),
     onChange: onTermChange
@@ -560,6 +576,7 @@ ${OVERSEER_PROMPT}`);
     if (ptys.setTyped(id, text)) saveOpen();
   });
   ipcMain.on('terminals:unattended', (_event, { id, on }: { id: string; on: boolean }) => ptys.setUnattended(id, on));
+  ipcMain.on('terminals:favourite', (_event, { id, on }: { id: string; on: boolean }) => ptys.setFavourite(id, on));
   ipcMain.on('terminals:seen', (_event, { id }: { id: string }) => ptys.markSeen(id));
   ipcMain.on('terminals:dismiss-report', (_event, { id }: { id: string }) => ptys.dismissReport(id));
 
@@ -602,6 +619,7 @@ ${OVERSEER_PROMPT}`);
       { label: 'Rename', accelerator: 'F2', click: act('rename') },
       { label: 'Queue prompt...', click: act('queue') },
       { label: 'Unattended', type: 'checkbox', checked: Boolean(term.unattended), click: act('unattended') },
+      { label: 'Favourite', type: 'checkbox', checked: Boolean(term.favourite), click: act('favourite') },
       ...(term.gate ? [{ label: 'Run held command now', click: () => gate.override(id) }] : []),
       { type: 'separator' },
       { label: 'Close session', accelerator: 'Ctrl+W', click: act('close') }

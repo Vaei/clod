@@ -25,6 +25,7 @@ const api: ClodApi = {
   setTyped: (id, text) => ipcRenderer.send('terminals:typed', { id, text }),
   openOverseer: (projectPath) => ipcRenderer.invoke('overseer:open', projectPath) as Promise<TermMeta>,
   setUnattended: (id, on) => ipcRenderer.send('terminals:unattended', { id, on }),
+  setFavourite: (id, on) => ipcRenderer.send('terminals:favourite', { id, on }),
   markSeen: (id) => ipcRenderer.send('terminals:seen', { id }),
   dismissReport: (id) => ipcRenderer.send('terminals:dismiss-report', { id }),
   getProjects: () => ipcRenderer.invoke('projects:get') as Promise<string[]>,

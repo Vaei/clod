@@ -237,10 +237,12 @@ export function Sidebar(props: Props): JSX.Element {
     const dropClass = drop?.key === t.id ? (drop.after ? ' drop-after' : ' drop-before') : '';
     const parent = parentOf(t)?.id;
     const state = props.background[t.id] && !needsYou(t) ? 'background' : rowState(t);
+    // The selected row is the one you are typing into, so its own unsent text needs no reminder.
+    const unsent = t.unsent && t.id !== activeId;
     return (
       <div
         key={t.id}
-        className={`row status-row-${state}${t.id === activeId ? ' selected' : ''}${folder ? ' folder-row' : ''}${parent ? ' child' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
+        className={`row status-row-${state}${t.id === activeId ? ' selected' : ''}${folder ? ' folder-row' : ''}${parent ? ' child' : ''}${t.favourite && props.prefs?.keepStarred !== false ? ' kept' : ''}${drag?.kind === 'term' && drag.id === t.id ? ' dragging' : ''}${dropClass}`}
         onClick={() => props.onSelect(t.id)}
         onMouseDown={(e) => {
           // Stops Chromium's middle-click autoscroll.
@@ -301,7 +303,31 @@ Double-click or F2 to rename. Right-click to copy the session name.`}
             )}
           </div>
         </div>
+        {(t.favourite || unsent) && (
+          <span className="row-marks">
+            {unsent && (
+              <span className="row-mark" title="Unsent prompt">
+                <PencilIcon />
+              </span>
+            )}
+            {t.favourite && (
+              <span className="row-mark row-mark-star" title="Favourite">
+                <StarIcon filled />
+              </span>
+            )}
+          </span>
+        )}
         {folder?.tail}
+        <button
+          className={`row-star${t.favourite ? ' on' : ''}`}
+          title={t.favourite ? 'Remove from favourites' : 'Favourite: star this session to find it again'}
+          onClick={(e) => {
+            e.stopPropagation();
+            window.clod.setFavourite(t.id, !t.favourite);
+          }}
+        >
+          <StarIcon filled={t.favourite} />
+        </button>
         <button
           className="row-close"
           title="Close session (Ctrl+W, or middle-click the row)"
@@ -317,6 +343,24 @@ Double-click or F2 to rename. Right-click to copy the session name.`}
       </div>
     );
   }
+}
+
+const STAR = 'M6 1.2l1.45 3.05 3.3.42-2.43 2.3.62 3.28L6 8.67l-2.94 1.58.62-3.28-2.43-2.3 3.3-.42z';
+
+function StarIcon({ filled }: { filled?: boolean }): JSX.Element {
+  return (
+    <svg viewBox="0 0 12 12" width="11" height="11">
+      <path d={STAR} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function PencilIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 12 12" width="11" height="11">
+      <path d="M2 10l.5-2.4L8 2.1l1.9 1.9-5.5 5.5zM6.9 3.2l1.9 1.9" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 export function RenameField({
