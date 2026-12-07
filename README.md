@@ -66,7 +66,7 @@ You need Windows, [Git for Windows](https://git-scm.com/download/win) installed 
 | Copy a session's ID | Right-click the session |
 | Reorder | Drag sessions within a project, or drag project headers |
 | Copy | Select text; it's copied as you select, with Claude's line wrapping undone. Ctrl+C also copies a selection, and without one interrupts Claude. Ctrl+Shift+C copies exactly as shown |
-| Terminal menu | Right-click in the terminal: copy, paste, select all, clear typed text, copy session ID, rename, queue, unattended, close |
+| Terminal menu | Right-click in the terminal: copy, paste, select all, clear typed text, copy session name, rename, queue, unattended, close |
 | Paste | Ctrl+V or Shift+Insert. Images go to Claude as Alt+V; copied files paste as paths |
 | Delete selected prompt text | Select it with the mouse, then Delete or Backspace |
 | Clear what you've typed | Ctrl+Shift+Backspace |
@@ -183,7 +183,7 @@ Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example 
 ### 0.1.0 (2026-11-28)
 
 - **Open with Clod** in Explorer's menu, and a Start menu shortcut.
-- Sidebar of open sessions grouped by project, with rename, drag to reorder, right-click to copy the session ID, and sessions reopened on launch.
+- Sidebar of open sessions grouped by project, with rename, drag to reorder, right-click to copy the session name (what other sessions message it by), and sessions reopened on launch.
 - Session states: working (with time and tokens), needs your answer, finished, idle, queued. Sounds, repeat reminders and window flash for sessions that need you.
 - Queue a prompt to run when another session finishes.
 - Unattended mode: Claude decides instead of asking and lists its decisions afterwards.

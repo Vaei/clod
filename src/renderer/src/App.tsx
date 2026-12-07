@@ -379,7 +379,7 @@ export function App(): JSX.Element {
     return api.onMenuAction(({ id, action }) => {
       const term = termsRef.current.find((t) => t.id === id);
       if (!term) return;
-      if (action === 'copyId' && term.sessionId) api.writeClipboard(term.sessionId);
+      if (action === 'copyId' && term.sessionId) api.copySessionName(term.sessionId);
       else if (action === 'rename') setRenaming({ id, where: 'title' });
       else if (action === 'queue') setQueueOpen(true);
       else if (action === 'unattended') api.setUnattended(id, !term.unattended);

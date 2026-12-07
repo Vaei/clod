@@ -46,9 +46,9 @@ export function Sidebar(props: Props): JSX.Element {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copiedTimer = useRef<number>(0);
 
-  const copySessionId = (t: TermMeta) => {
+  const copySessionName = (t: TermMeta) => {
     if (!t.sessionId) return;
-    window.clod.writeClipboard(t.sessionId);
+    window.clod.copySessionName(t.sessionId);
     setCopiedId(t.id);
     window.clearTimeout(copiedTimer.current);
     copiedTimer.current = window.setTimeout(() => setCopiedId(null), 1400);
@@ -253,7 +253,7 @@ export function Sidebar(props: Props): JSX.Element {
         }}
         onContextMenu={(e) => {
           e.preventDefault();
-          copySessionId(t);
+          copySessionName(t);
         }}
         draggable={renamingId !== t.id}
         onDragStart={(e) => {
@@ -281,7 +281,7 @@ export function Sidebar(props: Props): JSX.Element {
             <div
               className="row-title"
               title={`${label(t)}
-Double-click or F2 to rename. Right-click to copy the session ID.`}
+Double-click or F2 to rename. Right-click to copy the session name.`}
               onDoubleClick={(e) => {
                 e.stopPropagation();
                 props.onRename(t.id);
@@ -292,7 +292,7 @@ Double-click or F2 to rename. Right-click to copy the session ID.`}
           )}
           <div className="row-meta">
             {copiedId === t.id ? (
-              'Session ID copied'
+              'Session name copied'
             ) : (
               <>
                 {statusText(t, terms, props.background[t.id])}

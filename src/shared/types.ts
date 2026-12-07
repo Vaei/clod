@@ -137,6 +137,8 @@ export type ClodApi = {
   terminalMenu: (id: string, hasSelection: boolean) => void;
   onMenuAction: (cb: (p: { id: string; action: MenuAction }) => void) => () => void;
   writeClipboard: (text: string) => void;
+  /** Copies the name other sessions message it by, or the session ID while Claude has not named it. */
+  copySessionName: (sessionId: string) => void;
   /** Each path resolved for the session, or null where nothing exists. */
   resolvePaths: (termId: string, paths: string[]) => Promise<(string | null)[]>;
   openPath: (fullPath: string) => void;

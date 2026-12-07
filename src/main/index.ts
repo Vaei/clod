@@ -230,6 +230,26 @@ function clipboardFiles(): string[] {
   return raw.split(String.fromCharCode(0)).filter(Boolean);
 }
 
+/** The name other Claude sessions message this one by, from Claude's own registry of running sessions. */
+function sessionName(sessionId: string): string | undefined {
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'sessions');
+  let files: string[];
+  try {
+    files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+  } catch {
+    return undefined;
+  }
+  for (const file of files) {
+    try {
+      const entry = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as { sessionId?: string; name?: string };
+      if (entry.sessionId === sessionId && entry.name) return entry.name;
+    } catch {
+      // A session mid-write; the others still count.
+    }
+  }
+  return undefined;
+}
+
 function readClipboard(): ClipboardContent {
   const text = clipboard.readText();
   return { text, image: !text && !clipboard.readImage().isEmpty(), files: text ? [] : clipboardFiles() };
@@ -558,7 +578,7 @@ ${OVERSEER_PROMPT}`);
       { label: 'Select all', click: act('selectAll') },
       { label: 'Clear typed text', accelerator: 'Ctrl+Shift+Backspace', click: act('clearInput') },
       { type: 'separator' },
-      { label: 'Copy session ID', enabled: Boolean(term.sessionId), click: act('copyId') },
+      { label: 'Copy session name', enabled: Boolean(term.sessionId), click: act('copyId') },
       { label: 'Rename', accelerator: 'F2', click: act('rename') },
       { label: 'Queue prompt...', click: act('queue') },
       { label: 'Unattended', type: 'checkbox', checked: Boolean(term.unattended), click: act('unattended') },
@@ -611,6 +631,7 @@ ${OVERSEER_PROMPT}`);
 
   ipcMain.handle('clipboard:read', readClipboard);
   ipcMain.on('clipboard:write', (_event, text: string) => clipboard.writeText(text));
+  ipcMain.on('clipboard:session', (_event, sessionId: string) => clipboard.writeText(sessionName(sessionId) ?? sessionId));
   ipcMain.handle('paths:resolve', (_event, { termId, paths }: { termId: string; paths: string[] }) => resolvePaths(termId, paths));
   ipcMain.on('paths:open', (_event, fullPath: string) => openPath(fullPath));
 

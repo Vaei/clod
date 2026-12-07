@@ -38,6 +38,7 @@ const api: ClodApi = {
   terminalMenu: (id, hasSelection) => ipcRenderer.send('terminal:menu', { id, hasSelection }),
   onMenuAction: (cb) => subscribe('terminal:menu-action', cb),
   writeClipboard: (text) => ipcRenderer.send('clipboard:write', text),
+  copySessionName: (sessionId) => ipcRenderer.send('clipboard:session', sessionId),
   resolvePaths: (termId, paths) => ipcRenderer.invoke('paths:resolve', { termId, paths }) as Promise<(string | null)[]>,
   openPath: (fullPath) => ipcRenderer.send('paths:open', fullPath),
   getNotes: () => ipcRenderer.invoke('notes:get') as Promise<Note[]>,
