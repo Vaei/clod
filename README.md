@@ -110,6 +110,14 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.10.0 (2026-12-07)
+
+- Star a session from its row or the terminal menu to mark it as a favourite. A starred session can't be closed until you unstar it, and the Preferences setting **Keep starred sessions open until you unstar them** turns that off.
+- A pencil on a session's row shows it has a prompt you typed but haven't sent.
+- Ctrl+F finds text in a session.
+- Right-clicking a session copies the name other sessions message it by, instead of its ID.
+- Folder links in the terminal open in your default file manager instead of always in Explorer.
+
 ### 0.9.0 (2026-12-07)
 
 - Ctrl+Shift+T reopens the last session you closed, with its conversation and any unsent prompt.
