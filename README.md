@@ -110,6 +110,10 @@ Clod keeps its state in `%APPDATA%\Clod`: `prefs.json`, `open.json` (sessions to
 
 Versions are `major.minor.hotfix` and tagged `vMAJOR.MINOR.HOTFIX`, for example `v0.1.0`. To build one, run `git checkout v0.1.0` before `npm install`. Preferences shows the version you're running.
 
+### 0.11.0 (2026-12-10)
+
+- Right-clicking a file link in a session offers to open it, open its folder or copy its path.
+
 ### 0.10.0 (2026-12-07)
 
 - Star a session from its row or the terminal menu to mark it as a favourite. A starred session can't be closed until you unstar it, and the Preferences setting **Keep starred sessions open until you unstar them** turns that off.
