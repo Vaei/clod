@@ -142,8 +142,8 @@ export type ClodApi = {
   onNewerVersion: (cb: (p: { version: string; url: string }) => void) => () => void;
   setPrefs: (prefs: Prefs) => Promise<void>;
   readClipboard: () => Promise<ClipboardContent>;
-  /** Shows the terminal's right-click menu; the chosen action comes back through onMenuAction. */
-  terminalMenu: (id: string, hasSelection: boolean) => void;
+  /** Shows the terminal's right-click menu, with path actions when linkPath names the file link under the mouse; the chosen action comes back through onMenuAction. */
+  terminalMenu: (id: string, hasSelection: boolean, linkPath: string | null) => void;
   onMenuAction: (cb: (p: { id: string; action: MenuAction }) => void) => () => void;
   writeClipboard: (text: string) => void;
   /** Copies the name other sessions message it by, or the session ID while Claude has not named it. */

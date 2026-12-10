@@ -62,7 +62,12 @@ export function linkClicks(term: Terminal, el: HTMLElement): (e: MouseEvent) => 
  * Clicking opens files and folders named in the terminal. Paths resolve against the session's folders, or match a
  * file it touched, and only existing ones become links. A path the terminal wrapped over several rows is read as one.
  */
-export function pathLinks(term: Terminal, termId: string, isClick: (e: MouseEvent) => boolean): ILinkProvider {
+export function pathLinks(
+  term: Terminal,
+  termId: string,
+  isClick: (e: MouseEvent) => boolean,
+  onHover: (fullPath: string | null) => void
+): ILinkProvider {
   return {
     provideLinks(row, callback) {
       const buffer = term.buffer.active;
@@ -95,7 +100,9 @@ export function pathLinks(term: Terminal, termId: string, isClick: (e: MouseEven
             decorations: { pointerCursor: true, underline: true },
             activate: (e) => {
               if (isClick(e)) api.openPath(full);
-            }
+            },
+            hover: () => onHover(full),
+            leave: () => onHover(null)
           });
         });
         callback(links.length ? links : undefined);

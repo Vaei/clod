@@ -605,11 +605,19 @@ ${OVERSEER_PROMPT}`);
     if (tuiChanged) writeHookSettings();
   });
 
-  ipcMain.on('terminal:menu', (event, { id, hasSelection }: { id: string; hasSelection: boolean }) => {
+  ipcMain.on('terminal:menu', (event, { id, hasSelection, linkPath }: { id: string; hasSelection: boolean; linkPath: string | null }) => {
     const term = ptys.list().find((t) => t.id === id);
     if (!term || !win) return;
     const act = (action: MenuAction) => () => event.sender.send('terminal:menu-action', { id, action });
     Menu.buildFromTemplate([
+      ...(linkPath
+        ? [
+            { label: 'Open', click: () => openPath(linkPath) },
+            { label: 'Open containing folder', click: () => openFolder(path.dirname(linkPath)) },
+            { label: 'Copy path', click: () => clipboard.writeText(linkPath) },
+            { type: 'separator' as const }
+          ]
+        : []),
       { label: 'Copy', accelerator: 'Ctrl+C', enabled: hasSelection, click: act('copy') },
       { label: 'Paste', accelerator: 'Ctrl+V', click: act('paste') },
       { label: 'Select all', click: act('selectAll') },

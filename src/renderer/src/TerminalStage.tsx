@@ -415,11 +415,14 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
             const file = fileUrlPath(url);
             if (file) api.openPath(file);
             else openLinkRef.current(url);
-          }
+          },
+          hover: (_e, url) => (hoveredPath = fileUrlPath(url)),
+          leave: () => (hoveredPath = null)
         },
         theme: THEME
       });
       const isLinkClick = linkClicks(term, el);
+      let hoveredPath: string | null = null;
 
       const fit = new FitAddon();
       term.loadAddon(fit);
@@ -435,7 +438,7 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
         // No GPU: xterm falls back to the canvas or DOM renderer.
       }
 
-      term.registerLinkProvider(pathLinks(term, t.id, isLinkClick));
+      term.registerLinkProvider(pathLinks(term, t.id, isLinkClick, (full) => (hoveredPath = full)));
       term.attachCustomKeyEventHandler((e) => terminalKey(term, t.id, e));
       term.onData((data) => api.input(t.id, data));
       reportTyped(term, t.id);
@@ -453,7 +456,7 @@ export function TerminalStage({ terms, activeId, copyOnSelect, listContinuation,
 
       el.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        api.terminalMenu(t.id, term.hasSelection());
+        api.terminalMenu(t.id, term.hasSelection(), hoveredPath);
       });
 
       mapRef.current.set(t.id, { term, fit, search, el });
