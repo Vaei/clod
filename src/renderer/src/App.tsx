@@ -163,7 +163,11 @@ export function App(): JSX.Element {
         const running = t.status !== 'working' ? screenBackground(t.id) : undefined;
         if (running) next[t.id] = running;
       }
-      setBackground((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      setBackground((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+        api.setBackground(next);
+        return next;
+      });
     }, 2000);
     return () => clearInterval(timer);
   }, []);

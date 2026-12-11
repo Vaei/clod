@@ -571,6 +571,7 @@ ${OVERSEER_PROMPT}`);
     ptys.queuePrompt(id, afterId, prompt)
   );
   ipcMain.on('terminals:unqueue', (_event, { id }: { id: string }) => ptys.unqueue(id));
+  ipcMain.on('terminals:background', (_event, running: Record<string, string>) => ptys.setBackground(running));
   ipcMain.on('terminals:discard-draft', (_event, { id }: { id: string }) => ptys.discardDraft(id));
   ipcMain.on('terminals:typed', (_event, { id, text }: { id: string; text: string }) => {
     if (ptys.setTyped(id, text)) saveOpen();

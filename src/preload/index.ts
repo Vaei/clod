@@ -21,6 +21,7 @@ const api: ClodApi = {
   reorder: (ids) => ipcRenderer.send('terminals:reorder', ids),
   queuePrompt: (id, afterId, prompt) => ipcRenderer.invoke('terminals:queue', { id, afterId, prompt }) as Promise<string | null>,
   unqueue: (id) => ipcRenderer.send('terminals:unqueue', { id }),
+  setBackground: (running) => ipcRenderer.send('terminals:background', running),
   discardDraft: (id) => ipcRenderer.send('terminals:discard-draft', { id }),
   setTyped: (id, text) => ipcRenderer.send('terminals:typed', { id, text }),
   openOverseer: (projectPath) => ipcRenderer.invoke('overseer:open', projectPath) as Promise<TermMeta>,

@@ -124,6 +124,8 @@ export type ClodApi = {
   reorder: (ids: string[]) => void;
   queuePrompt: (id: string, afterId: string, prompt: string) => Promise<string | null>;
   unqueue: (id: string) => void;
+  /** What each session left running after its turn, keyed by terminal id. */
+  setBackground: (running: Record<string, string>) => void;
   discardDraft: (id: string) => void;
   /** What is typed but unsent in Claude's prompt box. */
   setTyped: (id: string, text: string) => void;

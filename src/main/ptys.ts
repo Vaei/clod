@@ -10,6 +10,8 @@ const BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
 const ESC = '\x1b';
 const CTRL_C = '\x03';
 const INTERRUPT_SETTLE_MS = 1500;
+// Longer than the renderer's background poll, so a turn that leaves a shell running is seen before it counts as finished.
+const FINISH_SETTLE_MS = 4000;
 
 // Above the high water mark the pty is paused so the producer slows down instead of the UI freezing.
 const HIGH_WATER = 4 * 1024 * 1024;
@@ -91,6 +93,9 @@ type Term = TermMeta & {
   cwd?: string;
   /** Absolute paths of files Claude's tools touched, most recent last, to resolve partial paths it prints. */
   touched: string[];
+  /** What Claude left running after its turn ("1 shell"), as the renderer reads it off the screen. */
+  background?: string;
+  finishTimer?: NodeJS.Timeout;
 };
 
 type Options = {
@@ -476,7 +481,7 @@ export class PtyManager {
     for (let t: Term | undefined = after; t?.queued; t = this.terms.get(t.queued.afterId)) {
       if (t.queued.afterId === id) return `${label(after)} is already waiting on this session.`;
     }
-    const ready = after.status !== 'working' && after.status !== 'starting' && !after.queued && !after.fresh;
+    const ready = after.status !== 'working' && after.status !== 'starting' && !after.queued && !after.fresh && !after.background;
     this.update(term, { queued: { afterId, prompt, ready }, draft: undefined });
     this.fireReady();
     return null;
@@ -492,11 +497,38 @@ export class PtyManager {
     if (term?.draft) this.update(term, { draft: undefined });
   }
 
+  /** Background work per session, from the renderer. A session whose last background work ended may have finished. */
+  setBackground(running: Record<string, string>): void {
+    for (const term of this.terms.values()) {
+      const next = running[term.id];
+      if (next === term.background) continue;
+      term.background = next;
+      if (!next && term.status === 'waiting') this.awaitFinish(term);
+    }
+  }
+
+  /**
+   * Releases dependants once `term` has stayed finished with nothing left running. The Stop hook alone is not enough:
+   * a turn that leaves a shell running stops, then carries on when the shell ends.
+   */
+  private awaitFinish(term: Term): void {
+    if (term.finishTimer) clearTimeout(term.finishTimer);
+    term.finishTimer = setTimeout(() => {
+      term.finishTimer = undefined;
+      if (this.terms.get(term.id) !== term || term.status !== 'waiting' || term.background) return;
+      this.releaseDependants(term, false);
+      this.fireReady();
+    }, FINISH_SETTLE_MS);
+  }
+
   /** Dependants of a session that just finished a turn, errored or closed. */
-  private settleQueues(changed: Term | TermMeta, prev: TermMeta | null): void {
-    const finished = prev?.status === 'working' && changed.status === 'waiting';
+  private settleQueues(changed: Term, prev: TermMeta | null): void {
     const closed = !prev || changed.status === 'ended' || changed.status === 'exited';
-    if (!finished && !closed) return;
+    if (closed) this.releaseDependants(changed, true);
+    else if (prev.status === 'working' && changed.status === 'waiting') this.awaitFinish(changed);
+  }
+
+  private releaseDependants(changed: Term | TermMeta, closed: boolean): void {
     for (const t of this.terms.values()) {
       if (t.queued?.afterId !== changed.id || t.queued.ready) continue;
       let blocked: string | undefined;
@@ -591,7 +623,8 @@ export class PtyManager {
     if (saved) this.closed = [...this.closed, { ...saved, state: undefined }].slice(-MAX_CLOSED);
     this.terms.delete(id);
     if (term.timer) clearTimeout(term.timer);
-    this.settleQueues(meta(term), null);
+    if (term.finishTimer) clearTimeout(term.finishTimer);
+    this.settleQueues(term, null);
     this.opts.onClose(id);
     const pid = term.proc.pid;
     try {
